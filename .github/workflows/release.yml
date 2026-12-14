@@ -1,0 +1,91 @@
+name: Release Glide (Windows, macOS, Linux)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix sidecar ci
+      - run: npm run build
+      - run: npm --prefix sidecar run typecheck
+      - run: npm --prefix sidecar test
+
+  build-tauri:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bun_script: build:exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bun_script: build:mac-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bun_script: build:mac-x64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bun_script: build:linux-x64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux WebKit & Keyring system deps
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsecret-1-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm --prefix sidecar ci
+
+      - name: Compile Patchright sidecar binary
+        run: npm --prefix sidecar run ${{ matrix.bun_script }}
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Glide v__VERSION__"
+          releaseBody: "0-Cost Local-First Autonomous AI Browser (Windows, macOS, Linux)."
+          releaseDraft: true
+          args: --target ${{ matrix.target }}

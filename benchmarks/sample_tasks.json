@@ -1,0 +1,23 @@
+[
+  {
+    "id": "om2w_hn_top5",
+    "suite": "Online-Mind2Web",
+    "url": "https://news.ycombinator.com",
+    "goal": "Extract the top 5 story titles and links from the front page.",
+    "assertRegex": "\"title\"|http"
+  },
+  {
+    "id": "om2w_example_domain",
+    "suite": "Online-Mind2Web",
+    "url": "https://example.com",
+    "goal": "Read the page heading and primary link URL.",
+    "assertRegex": "Example Domain|iana\\.org"
+  },
+  {
+    "id": "bu_wikipedia_search",
+    "suite": "BU-Bench-V1",
+    "url": "https://en.wikipedia.org/wiki/Main_Page",
+    "goal": "Search for 'Playwright (software)' and extract the first paragraph summary.",
+    "assertRegex": "Playwright|browser|automation"
+  }
+]

@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --glide-ink: #08182c;
+  --glide-muted: #f4f6f8;
+  --glide-border: #e5e7eb;
+  --glide-cyan: #38bdf8;
+  --glide-indigo: #6366f1;
+}
+
+@layer base {
+  html {
+    background-color: #ffffff;
+    color: var(--glide-ink);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+@keyframes glide-ticker {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes glide-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes glide-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes glide-row-drift-left {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-18px, -3px, 0);
+  }
+}
+
+@keyframes glide-row-drift-right {
+  0%,
+  100% {
+    transform: translate3d(-14px, 0, 0);
+  }
+  50% {
+    transform: translate3d(14px, 3px, 0);
+  }
+}
+
+@keyframes glide-tile-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+.animate-glide-ticker {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glide-ticker 48s linear infinite;
+  }
+}
+
+.animate-glide-fade-up {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glide-fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+.animate-glide-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glide-pulse-soft 2s ease-in-out infinite;
+  }
+}
+
+.animate-glide-row-a {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glide-row-drift-left 9s ease-in-out infinite;
+  }
+}
+
+.animate-glide-row-b {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glide-row-drift-right 10.5s ease-in-out infinite;
+  }
+}
+
+.animate-glide-tile {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glide-tile-breathe 4.2s ease-in-out infinite;
+  }
+}
+
+.glide-paused .animate-glide-ticker,
+.glide-paused .animate-glide-pulse,
+.glide-paused .animate-glide-row-a,
+.glide-paused .animate-glide-row-b,
+.glide-paused .animate-glide-tile {
+  animation-play-state: paused !important;
+}
+
+.glide-3d-grid {
+  perspective: 1200px;
+}
+
+.glide-3d-plane {
+  transform: rotateX(32deg) scale(0.97);
+  transform-origin: center top;
+}
+
+.glide-squircle {
+  border-radius: 1.25rem;
+}
+
+.glide-hairline-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

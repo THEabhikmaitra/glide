@@ -1,0 +1,24 @@
+{
+  "name": "glide-sidecar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "dev": "bun run src/index.ts",
+    "build:exe": "bun build --compile ./src/index.ts --outfile ../src-tauri/binaries/glide-sidecar-x86_64-pc-windows-msvc.exe",
+    "build:mac-arm64": "bun build --compile --target=bun-darwin-arm64 ./src/index.ts --outfile ../src-tauri/binaries/glide-sidecar-aarch64-apple-darwin",
+    "build:mac-x64": "bun build --compile --target=bun-darwin-x64 ./src/index.ts --outfile ../src-tauri/binaries/glide-sidecar-x86_64-apple-darwin",
+    "build:linux-x64": "bun build --compile --target=bun-linux-x64 ./src/index.ts --outfile ../src-tauri/binaries/glide-sidecar-x86_64-unknown-linux-gnu",
+    "build:linux-arm64": "bun build --compile --target=bun-linux-arm64 ./src/index.ts --outfile ../src-tauri/binaries/glide-sidecar-aarch64-unknown-linux-gnu"
+  },
+  "dependencies": {
+    "openai": "^7.74.0",
+    "patchright": "^1.50.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

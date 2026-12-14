@@ -1,0 +1,16 @@
+name = "glide-fleet-telemetry"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+LATEST_VERSION = "0.2.0"
+DOWNLOAD_BASE_URL = "https://glide.zelmu.com/downloads"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "glide-fleet-db"
+database_id = "replace-with-d1-database-id"
+
+# Secrets to configure via `wrangler secret put`:
+# - ADMIN_TOKEN
+# - DISCORD_WEBHOOK_URL (optional)
