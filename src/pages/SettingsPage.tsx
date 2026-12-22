@@ -1058,7 +1058,7 @@ export function SettingsPage({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
                 <div>
                   <div className="font-semibold text-zinc-100">
-                    Glide Desktop Updater (Current: v0.2.1)
+                    Glide Desktop Updater (Current: v0.2.2)
                   </div>
                   <div className="text-[11px] text-zinc-400">
                     Checks {draft.updateFeedUrl || "update feed"} for newer Windows releases.
