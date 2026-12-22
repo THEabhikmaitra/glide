@@ -6,7 +6,7 @@ interface BaseFieldProps {
 }
 
 const CONTROL_CLASS =
-  "w-full rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500/70 focus:outline-none focus:ring-1 focus:ring-cyan-500/40 transition-colors";
+  "w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500/70 focus:outline-none focus:ring-1 focus:ring-cyan-500/40 transition-all duration-200 hover:border-zinc-700";
 
 export function Input({
   label,

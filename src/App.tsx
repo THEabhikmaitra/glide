@@ -1,13 +1,46 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowUpCircle, ExternalLink, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowUpCircle,
+  ExternalLink,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { Sidebar, type NavTab } from "@/components/layout/Sidebar";
+import { BrowserNav } from "@/components/layout/BrowserNav";
+import { TabBar, type Tab } from "@/components/layout/TabBar";
+import { TaskSidebar } from "@/components/layout/TaskSidebar";
+import {
+  AskAsidePanel,
+  type AskAsideSendOptions,
+} from "@/components/layout/AskAsidePanel";
+import {
+  AgentActivityModal,
+  LassoOverlay,
+  MiniAsideWindow,
+  PageContextMenu,
+  PeekModal,
+  SelectionActionBar,
+  type PageContextMenuState,
+} from "@/components/layout/BrowserOverlays";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { Badge, Button, Input, Modal, Select, Textarea } from "@/components/ui";
 import { LiveConsolePage } from "@/pages/LiveConsolePage";
+import { NewTabPage } from "@/pages/NewTabPage";
 import { ProfilesPage } from "@/pages/ProfilesPage";
 import { RoutinesPage } from "@/pages/RoutinesPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { VaultTriggersPage } from "@/pages/VaultTriggersPage";
+import {
+  loadAsidePrefs,
+  loadTasks,
+  saveAsidePrefs,
+  saveTasks,
+  type AsidePrefs,
+  type LayoutMode,
+  type SplitMode,
+  type TaskItem,
+  type ThemeMode,
+} from "@/lib/workspace-state";
 import {
   tauriBridge,
   type AppSettings,
@@ -85,6 +118,83 @@ export function App() {
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [feedbackSending, setFeedbackSending] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
+
+  // New browser shell state
+  const [layoutMode, setLayoutModeState] = useState<LayoutMode>(() => {
+    try {
+      const saved = localStorage.getItem("glide_layout_mode");
+      return saved === "new-york" ? "new-york" : "san-francisco";
+    } catch {
+      return "san-francisco";
+    }
+  });
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem("glide_theme_mode");
+      return saved === "light" || saved === "dark" ? saved : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showNewTab, setShowNewTab] = useState(false);
+  const [askAsideOpen, setAskAsideOpen] = useState(false);
+  const [askInitialPrompt, setAskInitialPrompt] = useState("");
+  const [tasks, setTasks] = useState<TaskItem[]>(() => loadTasks());
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [followUpQueue, setFollowUpQueue] = useState<AskAsideSendOptions[]>([]);
+  const [asidePrefs, setAsidePrefsState] = useState<AsidePrefs>(() => loadAsidePrefs());
+  const [splitMode, setSplitMode] = useState<SplitMode>("none");
+  const [splitRatio, setSplitRatio] = useState(50);
+  const [secondaryTab, setSecondaryTab] = useState<NavTab>("routines");
+  const [contextMenu, setContextMenu] = useState<PageContextMenuState | null>(null);
+  const [lassoOpen, setLassoOpen] = useState(false);
+  const [peekUrl, setPeekUrl] = useState<string | null>(null);
+  const [miniAside, setMiniAside] = useState<{ url: string; title: string } | null>(null);
+  const [activityModalOpen, setActivityModalOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const stoppedRef = useRef(false);
+  const [tabs, setTabs] = useState<Tab[]>([
+    { id: "tab-1", title: "Live Console", url: "glide://console", active: true, agent: false },
+  ]);
+  const [activeTabId, setActiveTabId] = useState<string | null>("tab-1");
+  const [pageQuery, setPageQuery] = useState("");
+  const [pageMode, setPageMode] = useState<"search" | "ask">("search");
+  const [isAgentRunning, setIsAgentRunning] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((cur) => (cur === msg ? null : cur));
+    }, 2800);
+  }, []);
+
+  const updateAsidePrefs = useCallback((next: AsidePrefs) => {
+    setAsidePrefsState(next);
+    saveAsidePrefs(next);
+  }, []);
+
+  useEffect(() => {
+    saveTasks(tasks);
+  }, [tasks]);
+
+  const setLayoutMode = useCallback((m: LayoutMode) => {
+    setLayoutModeState(m);
+    try {
+      localStorage.setItem("glide_layout_mode", m);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setThemeMode = useCallback((m: ThemeMode) => {
+    setThemeModeState(m);
+    try {
+      localStorage.setItem("glide_theme_mode", m);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -249,16 +359,87 @@ export function App() {
     };
   }, [refreshAll, appSettings?.completionSound]);
 
+  const activeTabObj = useMemo(() => tabs.find((t) => t.id === activeTabId), [tabs, activeTabId]);
+  const activeTaskObj = useMemo(() => tasks.find((t) => t.id === activeTaskId) ?? null, [tasks, activeTaskId]);
+
+  const copyCurrentUrl = useCallback(() => {
+    const url = activeTabObj?.url || `glide://${activeTab}`;
+    void navigator.clipboard?.writeText(url).catch(() => {});
+    showToast(`Copied URL: ${url}`);
+  }, [activeTabObj?.url, activeTab, showToast]);
+
+  const startNewTask = useCallback(() => {
+    const id = `task-${Date.now()}`;
+    const newTask: TaskItem = {
+      id,
+      title: "New Task",
+      prompt: "",
+      status: "pending",
+      pinned: false,
+      unread: false,
+      archived: false,
+      permissionMode: asidePrefs.defaultPermissionMode,
+      effortMode: asidePrefs.defaultEffort,
+      updatedAt: new Date().toLocaleTimeString(),
+      messages: [],
+    };
+    setTasks((prev) => [newTask, ...prev]);
+    setActiveTaskId(id);
+    setAskInitialPrompt("");
+    setAskAsideOpen(true);
+  }, [asidePrefs.defaultEffort, asidePrefs.defaultPermissionMode]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "k") {
         e.preventDefault();
         setQuickLauncherOpen((open) => !open);
+      } else if (mod && e.shiftKey && key === "e") {
+        e.preventDefault();
+        startNewTask();
+      } else if (mod && !e.shiftKey && key === "e") {
+        e.preventDefault();
+        setAskAsideOpen((open) => !open);
+      } else if (mod && !e.shiftKey && key === "s") {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+          e.preventDefault();
+          setSidebarOpen((open) => !open);
+        }
+      } else if (mod && e.shiftKey && (e.key === "\\" || e.key === "|")) {
+        e.preventDefault();
+        setSplitMode((m) => (m === "side-by-side" ? "none" : "side-by-side"));
+      } else if (mod && e.shiftKey && (e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        setSplitMode((m) => (m === "stacked" ? "none" : "stacked"));
+      } else if (mod && e.shiftKey && key === "c") {
+        const sel = window.getSelection()?.toString();
+        if (!sel) {
+          e.preventDefault();
+          copyCurrentUrl();
+        }
+      } else if (mod && e.shiftKey && key === "l" && asidePrefs.lassoEnabled) {
+        e.preventDefault();
+        setLassoOpen((o) => !o);
+      }
+    };
+    const onClickLink = (e: MouseEvent) => {
+      if (!asidePrefs.peekEnabled || !e.shiftKey) return;
+      const anchor = (e.target as HTMLElement | null)?.closest("a");
+      if (anchor?.href) {
+        e.preventDefault();
+        setPeekUrl(anchor.href);
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    document.addEventListener("click", onClickLink, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("click", onClickLink, true);
+    };
+  }, [asidePrefs.lassoEnabled, asidePrefs.peekEnabled, copyCurrentUrl, startNewTask]);
 
   const handleCheckEngine = async () => {
     try {
@@ -282,27 +463,569 @@ export function App() {
     }
   };
 
+  const handlePageNavigate = () => {
+    if (!pageQuery.trim()) return;
+    if (pageMode === "search") {
+      const targetUrl = /^https?:\/\//i.test(pageQuery)
+        ? pageQuery
+        : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(pageQuery)
+          ? `https://${pageQuery}`
+          : `https://www.google.com/search?q=${encodeURIComponent(pageQuery)}`;
+      const newTab: Tab = {
+        id: `tab-${Date.now()}`,
+        title: targetUrl,
+        url: targetUrl,
+        active: true,
+        agent: false,
+      };
+      setTabs((prev) => prev.map((t) => ({ ...t, active: false })));
+      setTabs((prev) => [...prev, newTab]);
+      setActiveTabId(newTab.id);
+      setPageQuery("");
+    } else {
+      setAskAsideOpen(true);
+      setPageQuery("");
+    }
+  };
+
+  const handleSearchSubmit = (query: string) => {
+    const targetUrl = /^https?:\/\//i.test(query)
+      ? query
+      : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(query)
+        ? `https://${query}`
+        : `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+    const newTab: Tab = {
+      id: `tab-${Date.now()}`,
+      title: targetUrl,
+      url: targetUrl,
+      active: true,
+      agent: false,
+    };
+    setTabs((prev) => prev.map((t) => ({ ...t, active: false })));
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.id);
+  };
+
+  const executeAskOptions = useCallback(
+    async (opts: AskAsideSendOptions) => {
+      stoppedRef.current = false;
+      const nowStr = new Date().toLocaleTimeString();
+      const targetTaskId = activeTaskId ?? `task-${Date.now()}`;
+      const titlePreview = opts.prompt.slice(0, 42) + (opts.prompt.length > 42 ? "…" : "");
+
+      setActiveTaskId(targetTaskId);
+      setTasks((prev) => {
+        const exists = prev.some((t) => t.id === targetTaskId);
+        const userMsg = {
+          id: `msg-${Date.now()}-u`,
+          role: "user" as const,
+          content: opts.prompt,
+          timestamp: nowStr,
+        };
+        if (!exists) {
+          return [
+            {
+              id: targetTaskId,
+              title: titlePreview,
+              prompt: opts.prompt,
+              status: "running",
+              pinned: false,
+              unread: false,
+              archived: false,
+              projectId: opts.projectId,
+              permissionMode: opts.permissionMode,
+              effortMode: opts.effortMode,
+              incognito: opts.incognito,
+              updatedAt: nowStr,
+              messages: [userMsg],
+            },
+            ...prev,
+          ];
+        }
+        return prev.map((t) =>
+          t.id === targetTaskId
+            ? {
+                ...t,
+                title: t.title === "New Task" ? titlePreview : t.title,
+                prompt: opts.prompt,
+                status: "running",
+                projectId: opts.projectId ?? t.projectId,
+                permissionMode: opts.permissionMode,
+                effortMode: opts.effortMode,
+                incognito: opts.incognito,
+                updatedAt: nowStr,
+                messages: [...t.messages, userMsg],
+              }
+            : t,
+        );
+      });
+
+      setIsAgentRunning(true);
+      const startUrl =
+        opts.includePageContext && activeTabObj?.url && /^https?:\/\//i.test(activeTabObj.url)
+          ? activeTabObj.url
+          : undefined;
+      const safetyOverride =
+        opts.permissionMode === "guard" || opts.confirmationMode === "ask_first"
+          ? "guard"
+          : "autonomous";
+      const enrichedPrompt = [
+        opts.effortMode === "ultrabrowse" ? "[Ultrabrowse deep multi-source mode]" : "",
+        opts.permissionMode === "read_only" ? "[READ-ONLY: do not submit, edit, or delete]" : "",
+        opts.prompt,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      try {
+        const res = await tauriBridge.runTask({
+          profileId: profiles[0]?.id ?? "default",
+          prompt: enrichedPrompt,
+          startUrl,
+          provider: (opts.provider as "ollama") || "ollama",
+          model: opts.model || "qwen2.5:7b",
+          saveAsRoutine: !opts.incognito,
+          safetyModeOverride: safetyOverride,
+        });
+        if (!stoppedRef.current) {
+          const replyText = res.success
+            ? typeof res.output === "string"
+              ? res.output
+              : JSON.stringify(res.output, null, 2)
+            : `Task failed: ${res.error ?? "Unknown error"}`;
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.id === targetTaskId
+                ? {
+                    ...t,
+                    status: res.success ? "completed" : "pending",
+                    unread: !askAsideOpen,
+                    updatedAt: new Date().toLocaleTimeString(),
+                    messages: [
+                      ...t.messages,
+                      {
+                        id: `msg-${Date.now()}-a`,
+                        role: "assistant",
+                        content: replyText,
+                        timestamp: new Date().toLocaleTimeString(),
+                      },
+                    ],
+                  }
+                : t,
+            ),
+          );
+        }
+      } catch (err) {
+        if (!stoppedRef.current) {
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.id === targetTaskId
+                ? {
+                    ...t,
+                    status: "pending",
+                    messages: [
+                      ...t.messages,
+                      {
+                        id: `msg-${Date.now()}-s`,
+                        role: "system",
+                        content: `Runtime note: ${err instanceof Error ? err.message : String(err)}`,
+                        timestamp: new Date().toLocaleTimeString(),
+                      },
+                    ],
+                  }
+                : t,
+            ),
+          );
+        }
+      } finally {
+        setIsAgentRunning(false);
+        void refreshAll();
+        setFollowUpQueue((q) => {
+          if (q.length === 0 || stoppedRef.current) return q;
+          const [next, ...rest] = q;
+          window.setTimeout(() => void executeAskOptions(next), 50);
+          return rest;
+        });
+      }
+    },
+    [activeTaskId, activeTabObj?.url, askAsideOpen, profiles, refreshAll],
+  );
+
+  const handleAskSend = (opts: AskAsideSendOptions) => {
+    setAskAsideOpen(true);
+    if (isAgentRunning && opts.followUpMode === "after_task") {
+      setFollowUpQueue((q) => [...q, opts]);
+      showToast("Queued follow-up to run after current task.");
+      return;
+    }
+    void executeAskOptions(opts);
+  };
+
+  const handleAskStop = () => {
+    stoppedRef.current = true;
+    setIsAgentRunning(false);
+    setFollowUpQueue([]);
+    if (activeTaskId) {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === activeTaskId
+            ? {
+                ...t,
+                status: "pending",
+                messages: [
+                  ...t.messages,
+                  {
+                    id: `msg-${Date.now()}-stop`,
+                    role: "system",
+                    content: "Run stopped by user.",
+                    timestamp: new Date().toLocaleTimeString(),
+                  },
+                ],
+              }
+            : t,
+        ),
+      );
+    }
+    showToast("Stopped active run.");
+  };
+
+  const handleAskSubmit = (prompt: string) => {
+    const trimmed = prompt.trim();
+    if (!trimmed) return;
+    const firstKey = byokKeys[0];
+    handleAskSend({
+      prompt: trimmed,
+      includePageContext: true,
+      confirmationMode: asidePrefs.defaultPermissionMode === "guard" ? "ask_first" : "skip",
+      permissionMode: asidePrefs.defaultPermissionMode,
+      effortMode: asidePrefs.defaultEffort,
+      followUpMode: asidePrefs.followUpMode,
+      provider: firstKey?.provider ?? "ollama",
+      model: firstKey?.defaultModel ?? "qwen2.5:7b",
+      projectId: null,
+      incognito: false,
+    });
+  };
+
+  const openNewTabForUrl = (url: string, title?: string) => {
+    const newTab: Tab = {
+      id: `tab-${Date.now()}`,
+      title: title || url,
+      url,
+      active: true,
+      agent: false,
+    };
+    setTabs((prev) => [...prev.map((t) => ({ ...t, active: false })), newTab]);
+    setActiveTabId(newTab.id);
+    setShowNewTab(false);
+  };
+
+  const handleSelectNavTab = (tab: NavTab) => {
+    setShowNewTab(false);
+    setActiveTab(tab);
+  };
+
+  const NAV_SHORTCUTS: Array<{ id: NavTab; label: string }> = [
+    { id: "console", label: "Console" },
+    { id: "profiles", label: "Profiles" },
+    { id: "routines", label: "Routines" },
+    { id: "vault", label: "Vault" },
+    { id: "settings", label: "Settings" },
+  ];
+
+  const renderPage = (tab: NavTab) => {
+    if (tab === "console") {
+      return (
+        <LiveConsolePage
+          profiles={profiles}
+          byokKeys={byokKeys}
+          metrics={metrics}
+          runs={runs}
+          logs={logs}
+          appSettings={appSettings}
+          projects={projects}
+          bookmarks={bookmarks}
+          onClearLogs={() => setLogs([])}
+          onTaskFinished={() => void refreshAll()}
+        />
+      );
+    }
+    if (tab === "profiles") {
+      return <ProfilesPage profiles={profiles} onRefresh={() => void refreshAll()} />;
+    }
+    if (tab === "routines") {
+      return (
+        <RoutinesPage
+          workflows={workflows}
+          profiles={profiles}
+          onRefresh={() => void refreshAll()}
+        />
+      );
+    }
+    if (tab === "vault") {
+      return (
+        <VaultTriggersPage
+          credentials={credentials}
+          byokKeys={byokKeys}
+          auditLogs={auditLogs}
+          triggerSettings={triggerSettings}
+          onRefresh={() => void refreshAll()}
+        />
+      );
+    }
+    if (tab === "settings" && appSettings) {
+      return (
+        <SettingsPage
+          appSettings={appSettings}
+          projects={projects}
+          workflows={workflows}
+          tasks={tasks}
+          asidePrefs={asidePrefs}
+          onUpdateAsidePrefs={updateAsidePrefs}
+          onNavigateTab={handleSelectNavTab}
+          layoutMode={layoutMode}
+          themeMode={themeMode}
+          setLayoutMode={setLayoutMode}
+          setThemeMode={setThemeMode}
+          onSettingsSaved={setAppSettings}
+          onRefreshAll={() => void refreshAll()}
+          onOpenOnboarding={() => setOnboardingOpen(true)}
+        />
+      );
+    }
+    return null;
+  };
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        engineStatus={engineStatus}
-        engineProgress={engineProgress}
-        metrics={metrics}
-        onCheckEngine={handleCheckEngine}
-        onOpenQuickLauncher={() => setQuickLauncherOpen(true)}
-        updateAvailableVersion={updateInfo?.updateAvailable ? updateInfo.latestVersion : null}
-        onSelectUpdate={() => setUpdateDismissed(false)}
-        onOpenFeedback={() => {
-          setFeedbackStatus(null);
-          setFeedbackOpen(true);
-        }}
+    <div
+      className="flex h-screen w-screen flex-col overflow-hidden text-zinc-100"
+      data-theme={themeMode === "system" ? (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : themeMode}
+    >
+      {/* Browser navigation area (top) */}
+      <BrowserNav
+        query={pageQuery}
+        setQuery={setPageQuery}
+        mode={pageMode}
+        setMode={setPageMode}
+        onNavigate={handlePageNavigate}
+        onBack={() => {}}
+        onForward={() => {}}
+        onRefresh={() => void refreshAll()}
       />
-      <main className="flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.06),_transparent_55%)] p-6">
-        <div className="mx-auto max-w-7xl">
+
+      {/* San Francisco layout: horizontal tab bar across the top */}
+      {layoutMode === "san-francisco" && (
+        <TabBar
+          tabs={tabs}
+          activeTabId={activeTabId}
+          runs={runs}
+          splitMode={splitMode}
+          onSetSplitMode={setSplitMode}
+          onOpenMiniAside={(tab) => {
+            if (asidePrefs.miniAsideEnabled) {
+              setMiniAside({ url: tab.url, title: tab.title });
+            }
+          }}
+          onExpandActivity={() => setActivityModalOpen(true)}
+          onFocusRun={() => {
+            setShowNewTab(false);
+            setActiveTab("console");
+          }}
+          onSelectTab={(id) => {
+            setActiveTabId(id);
+            const selected = tabs.find((t) => t.id === id);
+            setShowNewTab(selected?.url === "about:newtab");
+          }}
+          onCloseTab={(id) => {
+            setTabs((prev) => {
+              const next = prev.filter((t) => t.id !== id);
+              if (activeTabId === id && next.length > 0) {
+                setActiveTabId(next[0].id);
+                setShowNewTab(next[0].url === "about:newtab");
+              }
+              return next;
+            });
+          }}
+          onNewTab={() => {
+            const newTab: Tab = {
+              id: `tab-${Date.now()}`,
+              title: "New Tab",
+              url: "about:newtab",
+              active: true,
+              agent: false,
+            };
+            setTabs((prev) => [...prev.map((t) => ({ ...t, active: false })), newTab]);
+            setActiveTabId(newTab.id);
+            setShowNewTab(true);
+          }}
+        />
+      )}
+
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left sidebar (San Francisco): Glide workspace navigation + engine status */}
+        {sidebarOpen && layoutMode === "san-francisco" && (
+          <Sidebar
+            activeTab={activeTab}
+            onSelectTab={handleSelectNavTab}
+            engineStatus={engineStatus}
+            engineProgress={engineProgress}
+            metrics={metrics}
+            onCheckEngine={handleCheckEngine}
+            onOpenQuickLauncher={() => setQuickLauncherOpen(true)}
+            updateAvailableVersion={
+              updateInfo?.updateAvailable ? updateInfo.latestVersion : null
+            }
+            onSelectUpdate={() => setUpdateDismissed(false)}
+            onOpenFeedback={() => {
+              setFeedbackStatus(null);
+              setFeedbackOpen(true);
+            }}
+          />
+        )}
+
+        {/* New York layout: vertical tabs + tasks sidebar on left */}
+        {sidebarOpen && layoutMode === "new-york" && (
+          <TaskSidebar
+            tasks={tasks}
+            projects={projects}
+            tabs={tabs}
+            activeTabId={activeTabId}
+            runs={runs}
+            sidebarOrder={asidePrefs.sidebarOrder}
+            hiddenSections={asidePrefs.hiddenSidebarSections}
+            onNewTask={startNewTask}
+            onSelectTask={(id) => {
+              setActiveTaskId(id);
+              setTasks((prev) =>
+                prev.map((t) => (t.id === id ? { ...t, unread: false } : t)),
+              );
+              setAskAsideOpen(true);
+            }}
+            onPinTask={(id) =>
+              setTasks((prev) =>
+                prev.map((t) => (t.id === id ? { ...t, pinned: !t.pinned } : t)),
+              )
+            }
+            onRenameTask={(id, title) =>
+              setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, title } : t)))
+            }
+            onToggleUnread={(id) =>
+              setTasks((prev) =>
+                prev.map((t) => (t.id === id ? { ...t, unread: !t.unread } : t)),
+              )
+            }
+            onArchiveTask={(id) =>
+              setTasks((prev) =>
+                prev.map((t) => (t.id === id ? { ...t, archived: !t.archived } : t)),
+              )
+            }
+            onDeleteTask={(id) => {
+              setTasks((prev) => prev.filter((t) => t.id !== id));
+              if (activeTaskId === id) setActiveTaskId(null);
+            }}
+            onMoveToProject={(id, projectId) =>
+              setTasks((prev) =>
+                prev.map((t) => (t.id === id ? { ...t, projectId } : t)),
+              )
+            }
+            onSelectTab={(id) => {
+              setActiveTabId(id);
+              const selected = tabs.find((t) => t.id === id);
+              setShowNewTab(selected?.url === "about:newtab");
+            }}
+            onCloseTab={(id) => {
+              setTabs((prev) => {
+                const next = prev.filter((t) => t.id !== id);
+                if (activeTabId === id && next.length > 0) {
+                  setActiveTabId(next[0].id);
+                  setShowNewTab(next[0].url === "about:newtab");
+                }
+                return next;
+              });
+            }}
+            onNewTab={() => {
+              const newTab: Tab = {
+                id: `tab-${Date.now()}`,
+                title: "New Tab",
+                url: "about:newtab",
+                active: true,
+                agent: false,
+              };
+              setTabs((prev) => [...prev.map((t) => ({ ...t, active: false })), newTab]);
+              setActiveTabId(newTab.id);
+              setShowNewTab(true);
+            }}
+            onExpandActivity={() => setActivityModalOpen(true)}
+            onFocusRun={() => {
+              setShowNewTab(false);
+              setActiveTab("console");
+            }}
+            onOpenProjects={() => {
+              setShowNewTab(false);
+              setActiveTab("settings");
+            }}
+          />
+        )}
+
+        {/* Main content area (supports Split View side-by-side & stacked) */}
+        <main
+          onContextMenu={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest("input, textarea, select")) return;
+            e.preventDefault();
+            setContextMenu({
+              x: e.clientX,
+              y: e.clientY,
+              selectedText: window.getSelection()?.toString().trim() ?? "",
+            });
+          }}
+          className={`flex-1 overflow-hidden bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.08),_transparent_55%)] ${
+            splitMode === "side-by-side"
+              ? "flex flex-row"
+              : splitMode === "stacked"
+                ? "flex flex-col"
+                : "overflow-y-auto p-6"
+          }`}
+        >
+          <div
+            className={splitMode === "none" ? "mx-auto max-w-7xl" : "overflow-y-auto p-5"}
+            style={
+              splitMode === "side-by-side"
+                ? { width: `${splitRatio}%` }
+                : splitMode === "stacked"
+                  ? { height: `${splitRatio}%` }
+                  : undefined
+            }
+          >
+            {layoutMode === "new-york" && (
+              <div className="mb-4 flex flex-wrap items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1.5">
+                {NAV_SHORTCUTS.map((n) => (
+                  <Button
+                    key={n.id}
+                    size="sm"
+                    variant={!showNewTab && activeTab === n.id ? "primary" : "ghost"}
+                    onClick={() => handleSelectNavTab(n.id)}
+                  >
+                    {n.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {showNewTab && (
+              <div className="mb-6">
+                <NewTabPage
+                  mode={pageMode}
+                  setMode={setPageMode}
+                  onSearch={(q) => {
+                    setShowNewTab(false);
+                    handleSearchSubmit(q);
+                  }}
+                  onAsk={(p) => handleAskSubmit(p)}
+                />
+              </div>
+            )}
           {updateInfo?.updateAvailable && !updateDismissed && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-xs text-cyan-100">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-xs text-cyan-100 backdrop-blur-sm">
               <div className="flex items-start gap-2.5 min-w-0">
                 <ArrowUpCircle className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
                 <div className="min-w-0">
@@ -339,7 +1062,7 @@ export function App() {
             </div>
           )}
           {handoffs.length > 0 && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 backdrop-blur-sm">
               <div className="min-w-0">
                 <div className="font-semibold">
                   Cloud→Local Handoff Pending ({handoffs[0].reason})
@@ -374,50 +1097,203 @@ export function App() {
               </div>
             </div>
           )}
-          {activeTab === "console" && (
-            <LiveConsolePage
-              profiles={profiles}
-              byokKeys={byokKeys}
-              metrics={metrics}
-              runs={runs}
-              logs={logs}
-              appSettings={appSettings}
-              projects={projects}
-              bookmarks={bookmarks}
-              onClearLogs={() => setLogs([])}
-              onTaskFinished={() => void refreshAll()}
-            />
+          {!showNewTab && renderPage(activeTab)}
+          </div>
+
+          {splitMode !== "none" && (
+            <>
+              <div
+                title="Drag to resize split view"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const isRow = splitMode === "side-by-side";
+                  const startPos = isRow ? e.clientX : e.clientY;
+                  const startRatio = splitRatio;
+                  const onMove = (ev: MouseEvent) => {
+                    const delta = (isRow ? ev.clientX : ev.clientY) - startPos;
+                    const total = isRow ? window.innerWidth : window.innerHeight;
+                    setSplitRatio(Math.min(80, Math.max(20, startRatio + (delta / total) * 100)));
+                  };
+                  const onUp = () => {
+                    window.removeEventListener("mousemove", onMove);
+                    window.removeEventListener("mouseup", onUp);
+                  };
+                  window.addEventListener("mousemove", onMove);
+                  window.addEventListener("mouseup", onUp);
+                }}
+                className={
+                  splitMode === "side-by-side"
+                    ? "w-1.5 shrink-0 cursor-col-resize bg-zinc-800/80 hover:bg-cyan-500/50 transition-colors"
+                    : "h-1.5 shrink-0 cursor-row-resize bg-zinc-800/80 hover:bg-cyan-500/50 transition-colors"
+                }
+              />
+              <div
+                className="overflow-y-auto p-5 bg-zinc-950/40"
+                style={
+                  splitMode === "side-by-side"
+                    ? { width: `${100 - splitRatio}%` }
+                    : { height: `${100 - splitRatio}%` }
+                }
+              >
+                <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3 py-1.5 text-xs">
+                  <select
+                    aria-label="Secondary split pane view"
+                    value={secondaryTab}
+                    onChange={(e) => setSecondaryTab(e.target.value as NavTab)}
+                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-200"
+                  >
+                    {NAV_SHORTCUTS.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        Split Pane: {n.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<X className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setActiveTab(secondaryTab);
+                      setSplitMode("none");
+                    }}
+                  >
+                    Detach to Tab
+                  </Button>
+                </div>
+                {renderPage(secondaryTab)}
+              </div>
+            </>
           )}
-          {activeTab === "profiles" && (
-            <ProfilesPage profiles={profiles} onRefresh={() => void refreshAll()} />
-          )}
-          {activeTab === "routines" && (
-            <RoutinesPage
-              workflows={workflows}
-              profiles={profiles}
-              onRefresh={() => void refreshAll()}
-            />
-          )}
-          {activeTab === "vault" && (
-            <VaultTriggersPage
-              credentials={credentials}
-              byokKeys={byokKeys}
-              auditLogs={auditLogs}
-              triggerSettings={triggerSettings}
-              onRefresh={() => void refreshAll()}
-            />
-          )}
-          {activeTab === "settings" && appSettings && (
-            <SettingsPage
-              appSettings={appSettings}
-              projects={projects}
-              onSettingsSaved={setAppSettings}
-              onRefreshAll={() => void refreshAll()}
-              onOpenOnboarding={() => setOnboardingOpen(true)}
-            />
-          )}
+        </main>
+      </div>
+
+      {/* Ask Aside side panel (right overlay) */}
+      <AskAsidePanel
+        open={askAsideOpen}
+        onClose={() => setAskAsideOpen(false)}
+        pageTitle={activeTabObj?.title ?? null}
+        pageUrl={activeTabObj?.url ?? null}
+        activeTask={activeTaskObj}
+        tabs={tabs}
+        projects={projects}
+        byokKeys={byokKeys}
+        initialPrompt={askInitialPrompt}
+        defaultFollowUpMode={asidePrefs.followUpMode}
+        defaultPermissionMode={asidePrefs.defaultPermissionMode}
+        defaultEffort={asidePrefs.defaultEffort}
+        onSend={handleAskSend}
+        onStop={handleAskStop}
+        onOpenSettings={() => {
+          setAskAsideOpen(false);
+          handleSelectNavTab("settings");
+        }}
+        isRunning={isAgentRunning}
+        queuedCount={followUpQueue.length}
+      />
+
+      {/* Page Right-Click Context Menu */}
+      <PageContextMenu
+        menu={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onCapture={(mode) => {
+          showToast(
+            mode === "screen"
+              ? "Screen capture requested (use Win+Shift+S or Lasso for region)."
+              : mode === "full_page"
+                ? "Full-page capture queued for current tab."
+                : "Opening selection Lasso capture...",
+          );
+          if (mode === "selection") setLassoOpen(true);
+        }}
+        onTranslatePage={() =>
+          handleAskSubmit("Translate this page into clear English and preserve key headings.")
+        }
+        onTranslateSelection={(text) =>
+          handleAskSubmit(`Translate this selected text to English:\n\n${text}`)
+        }
+        onAskAside={(prompt) => {
+          if (prompt) setAskInitialPrompt(prompt);
+          setAskAsideOpen(true);
+        }}
+        onCopyUrl={copyCurrentUrl}
+        onOpenLasso={() => setLassoOpen(true)}
+      />
+
+      {/* Selection Floating Action Bar */}
+      <SelectionActionBar
+        enabled={asidePrefs.selectionBarEnabled}
+        actions={asidePrefs.selectionActions}
+        onAction={(action, text) => {
+          if (action === "Copy") {
+            void navigator.clipboard?.writeText(text).catch(() => {});
+            showToast("Copied selected text.");
+          } else if (action === "Summarize") {
+            handleAskSubmit(`Summarize this selection concisely:\n\n${text}`);
+          } else if (action === "Translate") {
+            handleAskSubmit(`Translate this selection to English:\n\n${text}`);
+          } else {
+            setAskInitialPrompt(text);
+            setAskAsideOpen(true);
+          }
+        }}
+      />
+
+      {/* Lasso Overlay */}
+      <LassoOverlay
+        open={lassoOpen}
+        onClose={() => setLassoOpen(false)}
+        onRunAction={(action, region) => {
+          if (action === "ask") {
+            setAskInitialPrompt(`Analyze the captured region (${Math.round(region.w)}×${Math.round(region.h)}px).`);
+            setAskAsideOpen(true);
+          } else if (action === "copy") {
+            void navigator.clipboard?.writeText(`Region ${Math.round(region.x)},${Math.round(region.y)} ${Math.round(region.w)}x${Math.round(region.h)}`).catch(() => {});
+            showToast("Copied lasso region coordinates.");
+          } else if (action === "search") {
+            showToast("Lasso region queued for visual search.");
+          } else {
+            showToast(`Captured region ${Math.round(region.w)}×${Math.round(region.h)}px.`);
+          }
+        }}
+      />
+
+      {/* Peek Preview & Mini Aside */}
+      <PeekModal
+        url={peekUrl}
+        onClose={() => setPeekUrl(null)}
+        onOpenAsTab={(url) => openNewTabForUrl(url)}
+        onOpenExternal={(url) =>
+          void tauriBridge.openUrlInBrowser(profiles[0]?.id ?? "default", url, false)
+        }
+      />
+      <MiniAsideWindow
+        url={miniAside?.url ?? null}
+        title={miniAside?.title ?? ""}
+        onClose={() => setMiniAside(null)}
+        onOpenAsTab={(url) => openNewTabForUrl(url, miniAside?.title)}
+        onOpenExternal={(url) =>
+          void tauriBridge.openUrlInBrowser(profiles[0]?.id ?? "default", url, false)
+        }
+      />
+
+      {/* Expanded Agent Activity Modal */}
+      <AgentActivityModal
+        open={activityModalOpen}
+        onClose={() => setActivityModalOpen(false)}
+        runs={runs}
+        logs={logs}
+        onFocusRun={() => {
+          setShowNewTab(false);
+          setActiveTab("console");
+        }}
+      />
+
+      {/* Lightweight Toast */}
+      {toast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[90] rounded-xl border border-cyan-500/40 bg-zinc-950/95 px-4 py-2 text-xs text-cyan-200 shadow-2xl backdrop-blur-md">
+          {toast}
         </div>
-      </main>
+      )}
 
       <Modal
         open={activeHitl !== null}
@@ -438,7 +1314,7 @@ export function App() {
       >
         {activeHitl && (
           <div className="space-y-3 text-xs">
-            <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-200">
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-200 backdrop-blur-sm">
               <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
               <div>
                 <div className="font-semibold">{activeHitl.actionSummary}</div>
@@ -609,7 +1485,7 @@ export function App() {
             required
           />
           {feedbackStatus && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 backdrop-blur-sm">
               {feedbackStatus}
             </div>
           )}

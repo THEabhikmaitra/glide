@@ -16,7 +16,7 @@ export interface BadgeProps {
 }
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: "bg-zinc-800/80 text-zinc-300 border-zinc-700/80",
+  neutral: "bg-zinc-900/80 text-zinc-400 border-zinc-800",
   cyan: "bg-cyan-500/10 text-cyan-300 border-cyan-500/30",
   emerald: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
   amber: "bg-amber-500/10 text-amber-300 border-amber-500/30",
@@ -25,7 +25,7 @@ const TONE_CLASSES: Record<BadgeTone, string> = {
 };
 
 const DOT_CLASSES: Record<BadgeTone, string> = {
-  neutral: "bg-zinc-400",
+  neutral: "bg-zinc-500",
   cyan: "bg-cyan-400",
   emerald: "bg-emerald-400",
   amber: "bg-amber-400",
@@ -41,12 +41,12 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${TONE_CLASSES[tone]} ${className}`}
     >
       {dot && (
         <span
           aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full ${DOT_CLASSES[tone]}`}
+          className={`h-1.5 w-1.5 rounded-full animate-pulse ${DOT_CLASSES[tone]}`}
         />
       )}
       {children}

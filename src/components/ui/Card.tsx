@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, MouseEventHandler } from "react";
 
 export interface CardProps {
   title?: ReactNode;
@@ -7,6 +7,7 @@ export interface CardProps {
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
+  onClick?: MouseEventHandler;
 }
 
 export function Card({
@@ -16,14 +17,17 @@ export function Card({
   children,
   className = "",
   bodyClassName = "",
+  onClick,
 }: CardProps) {
   const hasHeader = title || subtitle || actions;
   return (
     <section
-      className={`rounded-xl border border-zinc-800/90 bg-zinc-900/65 backdrop-blur-sm ${className}`}
+      className={`glass-panel rounded-2xl transition-colors hover:border-zinc-700/50 ${className}`}
+      onClick={onClick}
+      style={{ cursor: onClick ? "pointer" : "default" }}
     >
       {hasHeader && (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/60 px-5 py-3.5">
           <div className="min-w-0">
             {title && (
               <h2 className="text-sm font-semibold tracking-tight text-zinc-100">

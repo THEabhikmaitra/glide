@@ -12,19 +12,19 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-cyan-500 text-zinc-950 font-semibold hover:bg-cyan-400 active:bg-cyan-300 shadow-sm shadow-cyan-500/20 disabled:bg-cyan-500/40",
+    "accent-gradient text-zinc-950 font-semibold shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/35 active:scale-95 disabled:opacity-60 disabled:pointer-events-none",
   secondary:
-    "bg-zinc-800/90 text-zinc-100 border border-zinc-700 hover:bg-zinc-700/90 hover:border-zinc-600",
+    "bg-zinc-900/80 text-zinc-100 border border-zinc-800 hover:bg-zinc-800/90 hover:border-zinc-700",
   ghost:
-    "bg-transparent text-zinc-300 hover:bg-zinc-800/70 hover:text-zinc-100",
+    "bg-transparent text-zinc-300 hover:bg-zinc-800/50 hover:text-zinc-100",
   danger:
-    "bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 hover:text-rose-200",
+    "bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-500/50",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-8 px-2.5 text-xs gap-1.5 rounded-md",
-  md: "h-9 px-3.5 text-sm gap-2 rounded-lg",
-  lg: "h-10 px-4 text-sm gap-2 rounded-lg",
+  sm: "h-8 px-2.5 text-xs gap-1.5 rounded-xl",
+  md: "h-9 px-3.5 text-sm gap-2 rounded-xl",
+  lg: "h-10 px-4 text-sm gap-2 rounded-xl",
 };
 
 export function Button({
@@ -38,11 +38,12 @@ export function Button({
   type = "button",
   ...rest
 }: ButtonProps) {
+  const isGradient = variant === "primary";
   return (
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-medium transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:opacity-60 disabled:pointer-events-none cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
       {loading ? (
@@ -53,7 +54,11 @@ export function Button({
       ) : (
         icon
       )}
-      {children}
+      {isGradient ? (
+        <span className="relative flex items-center gap-1.5 z-10">{children}</span>
+      ) : (
+        children
+      )}
     </button>
   );
 }

@@ -81,9 +81,9 @@ export function Modal({
         pressedOutsideRef.current = false;
       }}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-zinc-800 px-5 py-4">
+      <div className="flex items-start justify-between gap-4 border-b border-zinc-800/60 px-6 py-4">
         <div>
-          <h1 id={titleId} className="text-base font-semibold text-zinc-100">
+          <h1 id={titleId} className="text-base font-semibold text-zinc-100 tracking-tight">
             {title}
           </h1>
           {description && (
@@ -94,14 +94,14 @@ export function Modal({
           type="button"
           aria-label="Close modal"
           onClick={() => dialogRef.current?.close()}
-          className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+          className="rounded-xl p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800/50 hover:text-zinc-100 cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
+      <div className="max-h-[70vh] overflow-y-auto px-6 py-4">{children}</div>
       {footer && (
-        <div className="flex items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-900/40 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-zinc-800/50 bg-zinc-900/30 px-6 py-3.5">
           {footer}
         </div>
       )}

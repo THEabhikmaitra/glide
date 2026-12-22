@@ -1,12 +1,32 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+  --aside-bg: #f3f4f6;
+  --aside-surface: #ffffff;
+  --aside-panel: #f9fafb;
+  --aside-border: #e5e7eb;
+  --aside-accent: #0891b2;
+  --aside-accent-soft: rgba(8, 145, 178, 0.15);
+  --aside-text: #0f172a;
+  --aside-text-muted: #6b7280;
+  --aside-text-dim: #9ca3af;
+  scrollbar-color: #cbd5e1 #f3f4f6;
+  accent-color: #0891b2;
+}
+
+[data-theme="dark"] {
   color-scheme: dark;
-  --glide-accent: #22d3ee;
-  --glide-surface: #09090b;
-  --glide-panel: #111115;
-  --glide-border: #27272a;
-  scrollbar-color: #3f3f46 #09090b;
+  --aside-bg: #0a0a0c;
+  --aside-surface: #111114;
+  --aside-panel: #16161b;
+  --aside-border: #23232a;
+  --aside-accent: #22d3ee;
+  --aside-accent-soft: rgba(34, 211, 238, 0.15);
+  --aside-text: #f4f4f5;
+  --aside-text-muted: #a1a1aa;
+  --aside-text-dim: #71717a;
+  scrollbar-color: #3f3f46 #0a0a0c;
   accent-color: #22d3ee;
 }
 
@@ -15,27 +35,93 @@
   body,
   #root {
     height: 100%;
-    background-color: var(--glide-surface);
-    color: #f4f4f5;
+    background-color: var(--aside-bg);
+    color: var(--aside-text);
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: var(--aside-bg);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #3f3f46 transparent;
+    scrollbar-color: var(--aside-text-muted) transparent;
+  }
+
+  input,
+  textarea,
+  select {
+    background-color: var(--aside-surface);
+    color: var(--aside-text);
+    border-color: var(--aside-border);
+  }
+
+  ::placeholder {
+    color: var(--aside-text-dim);
+  }
+}
+
+@layer utilities {
+  .glass-panel {
+    background: rgba(249, 250, 251, 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(229, 231, 235, 0.6);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05),
+      0 8px 10px -6px rgba(0, 0, 0, 0.03);
+  }
+
+  [data-theme="dark"] .glass-panel {
+    background: rgba(22, 22, 27, 0.6);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(35, 35, 42, 0.6);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4),
+      0 8px 10px -6px rgba(0, 0, 0, 0.3);
+  }
+
+  .glass-panel-light {
+    background: rgba(255, 255, 255, 0.5);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(229, 231, 235, 0.45);
+  }
+
+  .accent-gradient {
+    background: linear-gradient(135deg, #0891b2 0%, #3b82f6 100%);
+  }
+
+  [data-theme="dark"] .accent-gradient {
+    background: linear-gradient(135deg, #22d3ee 0%, #818cf8 100%);
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, #0891b2 0%, #3b82f6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  [data-theme="dark"] .text-gradient {
+    background: linear-gradient(135deg, #22d3ee 0%, #818cf8 100%);
   }
 }
 
 dialog.glide-dialog {
   margin: auto;
-  max-width: min(92vw, 44rem);
+  max-width: min(92vw, 48rem);
   width: 100%;
-  border: 1px solid #27272a;
-  border-radius: 0.75rem;
-  background-color: #09090b;
-  color: #f4f4f5;
+  border: 1px solid var(--aside-border);
+  border-radius: 1rem;
+  background-color: var(--aside-surface);
+  color: var(--aside-text);
   padding: 0;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="dark"] dialog.glide-dialog {
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
 }
 
 dialog.glide-dialog:modal {
@@ -43,14 +129,44 @@ dialog.glide-dialog:modal {
 }
 
 dialog.glide-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+[data-theme="dark"] dialog.glide-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.8);
 }
 
 .glide-table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
   container-type: inline-size;
+}
+
+/* Aside-inspired rounded inputs */
+input,
+textarea,
+select {
+  border-radius: 0.75rem;
+}
+
+/* Aside-inspired focus rings */
+:focus-visible {
+  outline: 2px solid var(--aside-accent);
+  outline-offset: 2px;
+}
+
+/* Tab bar active state */
+[data-theme="light"] .tab-active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+
+[data-theme="dark"] .tab-active {
+  background: rgba(34, 211, 238, 0.1);
+  border-color: rgba(34, 211, 238, 0.3);
+  color: #f4f4f5;
 }
