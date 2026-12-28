@@ -22,6 +22,18 @@
         "center": true
       }
     ],
+    "linux": [
+      {
+        "label": "main",
+        "title": "Glide — Autonomous 0-Human AI Browser",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "center": true
+      }
+    ],
     "security": {
       "csp": null
     }
@@ -29,7 +41,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["binaries/glide-sidecar"],
+    "externalBin": [
+      "glide-sidecar-x86_64-pc-windows-msvc.exe",
+      "glide-sidecar-aarch64-apple-darwin",
+      "glide-sidecar-x86_64-apple-darwin",
+      "glide-sidecar-x86_64-unknown-linux-gnu",
+      "glide-sidecar-aarch64-unknown-linux-gnu"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
