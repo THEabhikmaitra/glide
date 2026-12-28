@@ -19,10 +19,10 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm --prefix sidecar ci
+      - run: bun --prefix sidecar install
       - run: npm run build
-      - run: npm --prefix sidecar run typecheck
-      - run: npm --prefix sidecar test
+      - run: bun --prefix sidecar run typecheck
+      - run: bun --prefix sidecar run test
 
   build-tauri:
     needs: verify
@@ -72,21 +72,21 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
-      - run: npm --prefix sidecar ci
+      - run: bun --prefix sidecar install
 
       - name: Compile Patchright sidecar binary
-        run: npm --prefix sidecar run ${{ matrix.bun_script }}
+        run: bun --prefix sidecar run ${{ matrix.bun_script }}
 
       - name: Run Rust unit tests
         if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
+          tagName: __VERSION__
           releaseName: "Glide v__VERSION__"
           releaseBody: "0-Cost Local-First Autonomous AI Browser (Windows, macOS, Linux)."
-          releaseDraft: true
+          releaseDraft: false
           args: --target ${{ matrix.target }}
