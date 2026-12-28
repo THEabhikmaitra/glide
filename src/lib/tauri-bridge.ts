@@ -8,7 +8,13 @@ export type LlmProvider =
   | "openrouter"
   | "deepseek"
   | "lmstudio"
-  | "ollama";
+  | "ollama"
+  | "groq"
+  | "cohere"
+  | "mistral"
+  | "perplexity"
+  | "xai"
+  | "together";
 export type SafetyMode = "autonomous" | "guard";
 export type GraphicsMode = "auto" | "hardware" | "swiftshader" | "software";
 
@@ -393,6 +399,8 @@ export const tauriBridge = {
     invoke<void>("resolve_hitl_approval", { approvalId, approved }),
   listOllamaModels: (endpoint?: string) =>
     invoke<string[]>("list_ollama_models", { endpoint: endpoint ?? null }),
+  listOpenAiCompatibleModels: (endpoint: string, apiKey?: string) =>
+    invoke<string[]>("list_openai_compatible_models", { endpoint, apiKey: apiKey ?? null }),
   getMetrics: () => invoke<GlideMetrics>("get_metrics"),
 
   // Markdown + FTS5 Memory

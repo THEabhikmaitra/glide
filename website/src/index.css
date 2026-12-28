@@ -1,18 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
-  --glide-ink: #08182c;
-  --glide-muted: #f4f6f8;
-  --glide-border: #e5e7eb;
-  --glide-cyan: #38bdf8;
-  --glide-indigo: #6366f1;
+  color-scheme: dark;
+  --aside-bg: #0a0a0c;
+  --aside-surface: #111114;
+  --aside-panel: #16161b;
+  --aside-border: #23232a;
+  --aside-accent: #22d3ee;
+  --aside-accent-soft: rgba(34, 211, 238, 0.15);
+  --aside-ink: #f4f4f5;
+  --aside-muted: #94a3b8;
+  scrollbar-color: #3f3f46 #0a0a0c;
+  accent-color: #22d3ee;
 }
 
 @layer base {
   html {
-    background-color: #ffffff;
-    color: var(--glide-ink);
+    background-color: var(--aside-bg);
+    color: var(--aside-ink);
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
@@ -21,6 +26,34 @@
     html {
       scroll-behavior: smooth;
     }
+  }
+}
+
+@layer utilities {
+  .glass-panel {
+    background: rgba(22, 22, 27, 0.6);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(35, 35, 42, 0.6);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+  }
+
+  .glass-panel-light {
+    background: rgba(17, 17, 20, 0.5);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(35, 35, 42, 0.45);
+  }
+
+  .accent-gradient {
+    background: linear-gradient(135deg, #22d3ee 0%, #818cf8 100%);
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, #22d3ee 0%, #818cf8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
   }
 }
 
@@ -143,8 +176,8 @@
 
 .glide-hairline-grid {
   background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 

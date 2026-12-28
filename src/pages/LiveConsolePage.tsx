@@ -52,6 +52,12 @@ const PROVIDER_DEFAULTS: Record<LlmProvider, string> = {
   anthropic: "claude-3-5-sonnet-latest",
   openrouter: "anthropic/claude-3.5-sonnet",
   deepseek: "deepseek-chat",
+  groq: "llama-3.1-8b-instant",
+  cohere: "command-r-plus",
+  mistral: "mistral-small-latest",
+  perplexity: "llama-3.1-sonar-small-128k-online",
+  xai: "grok-beta",
+  together: "meta-llama/Llama-3-8b-chat-hf",
 };
 
 function buildSearchUrl(query: string, engine: AppSettings["defaultSearchEngine"]): string {
@@ -93,6 +99,8 @@ export function LiveConsolePage({
     byokKeys[0]?.defaultModel ?? PROVIDER_DEFAULTS.ollama,
   );
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+  const [openAiCompatibleModels, setOpenAiCompatibleModels] = useState<string[]>([]);
+  const [discoveringOpenAiModels, setDiscoveringOpenAiModels] = useState(false);
   const [startUrl, setStartUrl] = useState("https://news.ycombinator.com");
   const [prompt, setPrompt] = useState(
     "Extract the top 5 front-page story titles and URLs into a clean JSON list.",
@@ -156,14 +164,64 @@ export function LiveConsolePage({
     }
   };
 
+  const discoverOpenAiCompatibleModels = async () => {
+    const configured = byokKeys.find((k) => k.provider === provider);
+    if (!configured) return;
+    setDiscoveringOpenAiModels(true);
+    try {
+      const found = await tauriBridge.listOpenAiCompatibleModels(
+        configured.endpoint,
+        undefined,
+      );
+      setOpenAiCompatibleModels(found);
+      if (found.length > 0) {
+        setModel(found[0]);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDiscoveringOpenAiModels(false);
+    }
+  };
+
   useEffect(() => {
     if (provider === "ollama") {
       void discoverOllama();
+      setOpenAiCompatibleModels([]);
+    } else if (provider === "lmstudio") {
+      setOpenAiCompatibleModels([]);
     } else {
       const configured = byokKeys.find((k) => k.provider === provider);
       setModel(configured?.defaultModel ?? PROVIDER_DEFAULTS[provider]);
+      setOpenAiCompatibleModels([]);
+      if (configured) {
+        void discoverOpenAiCompatibleModels();
+      }
     }
   }, [provider, byokKeys]);
+
+  const modelInput = () => {
+    const isOllama = provider === "ollama";
+    const discovered = isOllama ? ollamaModels : openAiCompatibleModels;
+    if (discovered.length > 0) {
+      return (
+        <Select
+          label="Model"
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          options={discovered.map((m) => ({ value: m, label: m }))}
+        />
+      );
+    }
+    return (
+      <Input
+        label="Model ID"
+        value={model}
+        onChange={(e) => setModel(e.target.value)}
+        placeholder={PROVIDER_DEFAULTS[provider]}
+      />
+    );
+  };
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) ?? null,
@@ -556,38 +614,43 @@ export function LiveConsolePage({
                   { value: "anthropic", label: "Anthropic (BYOK)" },
                   { value: "openrouter", label: "OpenRouter (BYOK)" },
                   { value: "deepseek", label: "DeepSeek (BYOK)" },
+                  { value: "groq", label: "Groq (BYOK)" },
+                  { value: "cohere", label: "Cohere (BYOK)" },
+                  { value: "mistral", label: "Mistral (BYOK)" },
+                  { value: "perplexity", label: "Perplexity (BYOK)" },
+                  { value: "xai", label: "xAI (BYOK)" },
+                  { value: "together", label: "Together AI (BYOK)" },
                 ]}
               />
 
-              {provider === "ollama" && ollamaModels.length > 0 ? (
-                <Select
-                  label="Ollama Model"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  options={ollamaModels.map((m) => ({ value: m, label: m }))}
-                />
-              ) : (
-                <Input
-                  label="Model ID"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="gpt-4o-mini"
-                />
-              )}
+              {modelInput()}
             </div>
 
-            {provider === "ollama" && (
+            {(provider === "ollama" || (provider !== "lmstudio" && openAiCompatibleModels.length > 0)) && (
               <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-[11px] text-zinc-400">
                 <span>
-                  {ollamaModels.length > 0
-                    ? `${ollamaModels.length} local Ollama model(s) detected`
-                    : "Click Refresh to discover local Ollama models"}
+                  {provider === "ollama"
+                    ? ollamaModels.length > 0
+                      ? `${ollamaModels.length} local Ollama model(s) detected`
+                      : "Click Refresh to discover local Ollama models"
+                    : openAiCompatibleModels.length > 0
+                      ? `${openAiCompatibleModels.length} model(s) discovered`
+                      : "Click Refresh to discover remote models"}
                 </span>
                 <Button
                   size="sm"
                   variant="ghost"
-                  icon={<RefreshCw className="h-3 w-3" />}
-                  onClick={discoverOllama}
+                  disabled={discoveringOpenAiModels}
+                  icon={
+                    discoveringOpenAiModels ? (
+                      <RefreshCw className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3 w-3" />
+                    )
+                  }
+                  onClick={
+                    provider === "ollama" ? discoverOllama : discoverOpenAiCompatibleModels
+                  }
                 >
                   Refresh
                 </Button>
@@ -635,6 +698,11 @@ export function LiveConsolePage({
                   { value: "openai", label: "OpenAI gpt-4o-mini" },
                   { value: "gemini", label: "Gemini 2.5 Flash" },
                   { value: "anthropic", label: "Claude Haiku/Sonnet" },
+                  { value: "groq", label: "Groq" },
+                  { value: "mistral", label: "Mistral" },
+                  { value: "perplexity", label: "Perplexity" },
+                  { value: "xai", label: "xAI" },
+                  { value: "together", label: "Together AI" },
                 ]}
               />
               <Input

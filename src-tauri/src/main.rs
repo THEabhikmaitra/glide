@@ -1294,6 +1294,43 @@ async fn list_ollama_models(
 }
 
 #[tauri::command]
+async fn list_openai_compatible_models(
+    state: State<'_, Arc<AppState>>,
+    endpoint: String,
+    api_key: Option<String>,
+) -> Result<Vec<String>, String> {
+    let base = endpoint.trim_end_matches('/').trim_end_matches("/v1").to_string();
+    let url = format!("{base}/models");
+
+    let mut req = state.http.get(&url).timeout(std::time::Duration::from_secs(8));
+    if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
+        req = req.bearer_auth(key.trim());
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Model discovery unreachable at {url}: {e}"))?;
+
+    let data: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Invalid model discovery response: {e}"))?;
+
+    let models = data
+        .get("data")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|m| m.get("id").and_then(|n| n.as_str()).map(String::from))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    Ok(models)
+}
+
+#[tauri::command]
 fn get_metrics(state: State<'_, Arc<AppState>>) -> Result<GlideMetrics, String> {
     state.db.get_metrics()
 }
@@ -1939,6 +1976,7 @@ fn main() {
             write_memory,
             delete_memory,
             list_ollama_models,
+            list_openai_compatible_models,
             get_metrics,
             list_credentials,
             save_credential,

@@ -356,6 +356,12 @@ fn default_provider_endpoint(provider: &str) -> (&'static str, &'static str) {
         "deepseek" => ("https://api.deepseek.com/v1", "deepseek-chat"),
         "lmstudio" => ("http://localhost:1234/v1", "local-model"),
         "ollama" => ("http://localhost:11434/v1", "qwen2.5:7b"),
+        "groq" => ("https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
+        "cohere" => ("https://api.cohere.ai/v1", "command-r-plus"),
+        "mistral" => ("https://api.mistral.ai/v1", "mistral-small-latest"),
+        "perplexity" => ("https://api.perplexity.ai", "llama-3.1-sonar-small-128k-online"),
+        "xai" => ("https://api.x.ai/v1", "grok-beta"),
+        "together" => ("https://api.together.xyz/v1", "meta-llama/Llama-3-8b-chat-hf"),
         _ => ("https://api.openai.com/v1", "gpt-4o-mini"),
     }
 }

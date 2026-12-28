@@ -23,23 +23,23 @@ function FeaturePreviewCard({
   switch (previewKey) {
     case "browser":
       return (
-        <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+        <div className="flex h-full flex-col justify-between rounded-xl border border-[#23232a]/50 bg-[#16161b]/40 p-4 glass-panel-light">
+          <div className="rounded-lg border border-[#23232a]/40 bg-[#0a0a0c]/60 p-3 shadow-sm">
             <div className="flex items-center justify-between text-[11px] text-slate-500">
               <span>0-Token Compiler</span>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] text-emerald-700">
+              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
                 0 tok replay
               </span>
             </div>
-            <div className="mt-2 break-all font-mono text-[11px] text-slate-800">
+            <div className="mt-2 break-all font-mono text-[11px] text-slate-400">
               locator(&apos;body&apos;).ariaSnapshot() → Patchright + XHR/GraphQL
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-xs font-semibold text-[#08182c]">
+            <div className="text-xs font-semibold text-[#f4f4f5]">
               Browser &amp; 0-Token Replay
             </div>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-slate-400">
               Cold exploration compiles once. Warm runs cost $0 forever.
             </p>
           </div>
@@ -47,11 +47,11 @@ function FeaturePreviewCard({
       );
     case "vault":
       return (
-        <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-sky-50/70 p-4">
-          <div className="rounded-lg border border-sky-200 bg-white p-3 shadow-xs space-y-1.5">
+        <div className="flex h-full flex-col justify-between rounded-xl border border-[#23232a]/50 bg-emerald-500/10 p-4 glass-panel-light">
+          <div className="rounded-lg border border-emerald-500/30 bg-[#0a0a0c]/60 p-3 shadow-sm space-y-1.5">
             <div className="flex items-center justify-between gap-1.5 text-[11px]">
-              <span className="truncate font-mono text-slate-700">// AUTOFILL:github.com</span>
-              <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-sky-300">
+              <span className="truncate font-mono text-slate-400">// AUTOFILL:github.com</span>
+              <span className="rounded bg-[#0a0a0c] px-1.5 py-0.5 text-[10px] text-sky-300">
                 DPAPI
               </span>
             </div>
@@ -60,10 +60,10 @@ function FeaturePreviewCard({
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-xs font-semibold text-[#08182c]">
+            <div className="text-xs font-semibold text-[#f4f4f5]">
               Switch in one click.
             </div>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-slate-400">
               Encrypted via Windows CryptProtectData; invisible to AI prompts.
             </p>
           </div>
@@ -71,23 +71,23 @@ function FeaturePreviewCard({
       );
     case "agents":
       return (
-        <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-indigo-50/60 p-4">
-          <div className="space-y-2 rounded-lg border border-indigo-200 bg-white p-3">
+        <div className="flex h-full flex-col justify-between rounded-xl border border-[#23232a]/50 bg-indigo-500/10 p-4 glass-panel-light">
+          <div className="space-y-2 rounded-lg border border-indigo-500/30 bg-[#0a0a0c]/60 p-3">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-slate-900">HITL Guard Mode</span>
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+              <span className="font-semibold text-[#cbd5e1]">HITL Guard Mode</span>
+              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-300">
                 Approval required
               </span>
             </div>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-slate-400">
               Pauses payments, sends &amp; deletes across parallel profiles.
             </p>
           </div>
           <div className="mt-3">
-            <div className="text-xs font-semibold text-[#08182c]">
+            <div className="text-xs font-semibold text-[#f4f4f5]">
               Multi-Bot &amp; HITL
             </div>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-slate-400">
               Non-focus-stealing 1440×900 bots with human safety gates.
             </p>
           </div>
@@ -95,7 +95,7 @@ function FeaturePreviewCard({
       );
     case "cli":
       return (
-        <div className="flex h-full flex-col justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 text-slate-100">
+        <div className="flex h-full flex-col justify-between rounded-xl border border-[#334155] bg-[#0a0a0c] p-4 text-[#f4f4f5]">
           <div className="font-mono text-[11px] leading-relaxed">
             <div className="text-slate-400">Claude Code / Cursor / Codex</div>
             <div className="mt-1.5 text-sky-300">
@@ -113,8 +113,8 @@ function FeaturePreviewCard({
       );
     case "privacy":
       return (
-        <div className="flex h-full flex-col justify-between rounded-xl border border-slate-800 bg-zinc-950 p-4 text-zinc-100">
-          <div className="break-all font-mono text-[10px] leading-relaxed text-zinc-400">
+        <div className="flex h-full flex-col justify-between rounded-xl border border-[#334155] bg-[#0a0a0c] p-4 text-[#f4f4f5]">
+          <div className="break-all font-mono text-[10px] leading-relaxed text-slate-500">
             <div>CryptProtectData() → LocalFree(pbData)</div>
             <div className="text-emerald-400">zeroize(plaintext) → WAL SQLite</div>
             <div>%LOCALAPPDATA%\Glide\memory\global.md</div>
@@ -123,7 +123,7 @@ function FeaturePreviewCard({
             <div className="text-xs font-semibold text-white">
               Your privacy comes first.
             </div>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <p className="mt-0.5 text-xs text-slate-400">
               Single-writer SQLite + local Ollama + DPAPI encryption.
             </p>
           </div>
@@ -168,7 +168,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md"
+      className="sticky top-0 z-40 glass-panel border-b-0"
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <a
@@ -179,10 +179,10 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
             e.preventDefault();
             go("/");
           }}
-          className="flex items-center gap-2.5 font-bold tracking-tight text-[#08182c]"
+          className="flex items-center gap-2.5 font-bold tracking-tight text-[#f4f4f5]"
         >
           <GlideLogo className="h-7 w-7" />
-          <span className="text-lg">Glide</span>
+          <span className="text-lg text-gradient">Glide</span>
         </a>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
@@ -199,7 +199,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
               onClick={() =>
                 setOpenMenu(openMenu === "features" ? null : "features")
               }
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#08182c] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-medium text-zinc-400 transition-all duration-200 hover:bg-[#1f2937] hover:text-white cursor-pointer"
             >
               Features
               <ChevronDown className="h-3.5 w-3.5 opacity-60" />
@@ -210,7 +210,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                 id="nav-features-menu"
                 className="absolute left-0 top-full pt-2 w-[620px]"
               >
-                <div className="grid grid-cols-12 gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl shadow-slate-900/10">
+                <div className="glass-panel rounded-2xl p-3 grid grid-cols-12 gap-3">
                   <ul className="col-span-7 space-y-1">
                     {FEATURES_MENU.map((item) => (
                       <li key={item.href}>
@@ -229,12 +229,12 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                             e.preventDefault();
                             go(item.href);
                           }}
-                          className="block rounded-xl px-3 py-2 transition-colors hover:bg-slate-50"
+                          className="block rounded-xl px-3 py-2 transition-colors hover:bg-[#1f2937]/50"
                         >
-                          <div className="text-sm font-semibold text-[#08182c]">
+                          <div className="text-sm font-semibold text-[#f4f4f5]">
                             {item.label}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-zinc-400">
                             {item.description}
                           </div>
                         </a>
@@ -262,7 +262,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
               onClick={() =>
                 setOpenMenu(openMenu === "use-cases" ? null : "use-cases")
               }
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#08182c] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-medium text-zinc-400 transition-all duration-200 hover:bg-[#1f2937] hover:text-white cursor-pointer"
             >
               Use cases
               <ChevronDown className="h-3.5 w-3.5 opacity-60" />
@@ -272,7 +272,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                 id="nav-usecases-menu"
                 className="absolute left-0 top-full pt-2 w-72"
               >
-                <ul className="space-y-1 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl shadow-slate-900/10">
+                <ul className="space-y-1 rounded-2xl border border-[#23232a] bg-[#16161b] p-2.5 shadow-xl shadow-black/40">
                   {USE_CASES_MENU.map((item) => (
                     <li key={item.href}>
                       <a
@@ -284,12 +284,12 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                           e.preventDefault();
                           go(item.href);
                         }}
-                        className="block rounded-xl px-3 py-2 transition-colors hover:bg-slate-50"
+                        className="block rounded-xl px-3 py-2 transition-colors hover:bg-[#1f2937]"
                       >
-                        <div className="text-sm font-semibold text-[#08182c]">
+                        <div className="text-sm font-semibold text-[#f4f4f5]">
                           {item.label}
                         </div>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-400">
                           {item.description}
                         </div>
                       </a>
@@ -313,7 +313,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
               onClick={() =>
                 setOpenMenu(openMenu === "resources" ? null : "resources")
               }
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#08182c] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition-colors hover:bg-[#1f2937] hover:text-white cursor-pointer"
             >
               Resources
               <ChevronDown className="h-3.5 w-3.5 opacity-60" />
@@ -323,7 +323,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                 id="nav-resources-menu"
                 className="absolute left-0 top-full pt-2 w-72"
               >
-                <ul className="space-y-1 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl shadow-slate-900/10">
+                <ul className="space-y-1 rounded-2xl border border-[#23232a] bg-[#16161b] p-2.5 shadow-xl shadow-black/40">
                   {RESOURCES_MENU.map((item) => (
                     <li key={item.href}>
                       <a
@@ -335,12 +335,12 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                           e.preventDefault();
                           go(item.href);
                         }}
-                        className="block rounded-xl px-3 py-2 transition-colors hover:bg-slate-50"
+                        className="block rounded-xl px-3 py-2 transition-colors hover:bg-[#1f2937]"
                       >
-                        <div className="text-sm font-semibold text-[#08182c]">
+                        <div className="text-sm font-semibold text-[#f4f4f5]">
                           {item.label}
                         </div>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-400">
                           {item.description}
                         </div>
                       </a>
@@ -358,7 +358,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
               e.preventDefault();
               go("/pricing");
             }}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#08182c] aria-[current=page]:text-sky-600"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-[#1f2937] hover:text-white aria-[current=page]:text-[#22d3ee]"
           >
             Pricing
           </a>
@@ -380,7 +380,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
             aria-label="Toggle navigation menu"
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:hidden cursor-pointer"
+            className="inline-flex rounded-lg p-2 text-slate-300 hover:bg-[#1f2937] md:hidden cursor-pointer"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -388,10 +388,10 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
+        <div className="border-t border-[#23232a] bg-[#0a0a0c] px-4 py-4 md:hidden">
           <div className="space-y-4 text-sm">
             <div>
-              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Features
               </div>
               <div className="space-y-1">
@@ -403,7 +403,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                       e.preventDefault();
                       go(item.href);
                     }}
-                    className="block rounded-lg px-2 py-1.5 font-medium text-slate-800 hover:bg-slate-50"
+                    className="block rounded-lg px-2 py-1.5 font-medium text-slate-200 hover:bg-[#16161b]"
                   >
                     {item.label}
                   </a>
@@ -411,7 +411,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Use cases
               </div>
               <div className="grid grid-cols-2 gap-1">
@@ -423,21 +423,21 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                       e.preventDefault();
                       go(item.href);
                     }}
-                    className="rounded-lg px-2 py-1.5 font-medium text-slate-800 hover:bg-slate-50"
+                    className="rounded-lg px-2 py-1.5 font-medium text-slate-200 hover:bg-[#16161b]"
                   >
                     {item.label}
                   </a>
                 ))}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+            <div className="flex flex-wrap gap-2 border-t border-[#23232a] pt-3">
               <a
                 href="/pricing"
                 onClick={(e) => {
                   e.preventDefault();
                   go("/pricing");
                 }}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium"
+                className="rounded-lg border border-[#23232a] px-3 py-1.5 font-medium"
               >
                 Pricing
               </a>
@@ -447,7 +447,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
                   e.preventDefault();
                   go("/blog");
                 }}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium"
+                className="rounded-lg border border-[#23232a] px-3 py-1.5 font-medium"
               >
                 Blog
               </a>

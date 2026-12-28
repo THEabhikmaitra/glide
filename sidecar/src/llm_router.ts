@@ -7,7 +7,13 @@ export type LlmProvider =
   | "openrouter"
   | "deepseek"
   | "lmstudio"
-  | "ollama";
+  | "ollama"
+  | "groq"
+  | "cohere"
+  | "mistral"
+  | "perplexity"
+  | "xai"
+  | "together";
 
 export interface LlmConfig {
   provider: LlmProvider;
@@ -55,6 +61,12 @@ const PROVIDER_REPLACEMENT_MODEL: Record<LlmProvider, string> = {
   deepseek: "deepseek-chat",
   lmstudio: "local-model",
   ollama: "qwen2.5:7b",
+  groq: "llama-3.1-8b-instant",
+  cohere: "command-r-plus",
+  mistral: "mistral-small-latest",
+  perplexity: "llama-3.1-sonar-small-128k-online",
+  xai: "grok-beta",
+  together: "meta-llama/Llama-3-8b-chat-hf",
 };
 
 async function createCompletionWithFallback(
@@ -144,6 +156,18 @@ function normalizeBaseUrl(provider: LlmProvider, endpoint: string): string {
       return "http://localhost:1234/v1";
     case "ollama":
       return "http://localhost:11434/v1";
+    case "groq":
+      return "https://api.groq.com/openai/v1";
+    case "cohere":
+      return "https://api.cohere.ai/v1";
+    case "mistral":
+      return "https://api.mistral.ai/v1";
+    case "perplexity":
+      return "https://api.perplexity.ai";
+    case "xai":
+      return "https://api.x.ai/v1";
+    case "together":
+      return "https://api.together.xyz/v1";
   }
 }
 

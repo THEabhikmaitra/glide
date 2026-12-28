@@ -3,38 +3,23 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
-  Bell,
-  Blocks,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
-  Cpu,
-  CreditCard,
   Download,
   Eye,
   EyeOff,
-  FolderKanban,
   FolderPlus,
   Globe,
-  Hand,
   KeyRound,
   Keyboard,
   Languages,
-  Laptop,
-  Lock,
-  MessageSquare,
   Monitor,
   Plus,
   Puzzle,
-  RefreshCw,
   RotateCcw,
   Save,
-  Scan,
   Search,
-  Settings,
-  Sparkles,
-  Terminal,
   Trash2,
   User,
   X,
@@ -159,31 +144,29 @@ interface NavEntry {
   id: SettingsView;
   group: "primary" | "Agent" | "Features" | "Extras";
   label: string;
-  icon: typeof Settings;
-  badgeBg: string;
 }
 
 const SIDEBAR_ITEMS: NavEntry[] = [
-  { id: "general", group: "primary", label: "General", icon: Settings, badgeBg: "bg-zinc-500" },
-  { id: "plan", group: "primary", label: "Plan & usage", icon: CreditCard, badgeBg: "bg-emerald-500" },
-  { id: "devices", group: "primary", label: "Devices", icon: Laptop, badgeBg: "bg-slate-500" },
-  { id: "notifications", group: "primary", label: "Notifications", icon: Bell, badgeBg: "bg-rose-500" },
-  { id: "privacy", group: "primary", label: "Privacy", icon: Hand, badgeBg: "bg-blue-500" },
+  { id: "general", group: "primary", label: "General" },
+  { id: "plan", group: "primary", label: "Plan & usage" },
+  { id: "devices", group: "primary", label: "Devices" },
+  { id: "notifications", group: "primary", label: "Notifications" },
+  { id: "privacy", group: "primary", label: "Privacy" },
 
-  { id: "models", group: "Agent", label: "Models", icon: Cpu, badgeBg: "bg-indigo-500" },
-  { id: "capabilities", group: "Agent", label: "Capabilities", icon: Blocks, badgeBg: "bg-amber-500" },
-  { id: "memory", group: "Agent", label: "Memory", icon: BookOpen, badgeBg: "bg-green-500" },
-  { id: "permissions", group: "Agent", label: "Permissions", icon: Lock, badgeBg: "bg-zinc-500" },
-  { id: "developers", group: "Agent", label: "Developers", icon: Terminal, badgeBg: "bg-zinc-800" },
+  { id: "models", group: "Agent", label: "Models" },
+  { id: "capabilities", group: "Agent", label: "Capabilities" },
+  { id: "memory", group: "Agent", label: "Memory" },
+  { id: "permissions", group: "Agent", label: "Permissions" },
+  { id: "developers", group: "Agent", label: "Developers" },
 
-  { id: "vault_opts", group: "Features", label: "Aside Vault", icon: KeyRound, badgeBg: "bg-zinc-800" },
-  { id: "context_awareness", group: "Features", label: "Context Awareness", icon: Sparkles, badgeBg: "bg-violet-500" },
-  { id: "routines", group: "Features", label: "Routines", icon: RefreshCw, badgeBg: "bg-amber-500" },
-  { id: "channels", group: "Features", label: "Channels", icon: MessageSquare, badgeBg: "bg-emerald-500" },
+  { id: "vault_opts", group: "Features", label: "Aside Vault" },
+  { id: "context_awareness", group: "Features", label: "Context Awareness" },
+  { id: "routines", group: "Features", label: "Routines" },
+  { id: "channels", group: "Features", label: "Channels" },
 
-  { id: "projects", group: "Extras", label: "Projects", icon: FolderKanban, badgeBg: "bg-teal-500" },
-  { id: "lasso", group: "Extras", label: "Lasso & Selection", icon: Scan, badgeBg: "bg-purple-500" },
-  { id: "telemetry", group: "Extras", label: "Updates & Telemetry", icon: Download, badgeBg: "bg-sky-500" },
+  { id: "projects", group: "Extras", label: "Projects" },
+  { id: "lasso", group: "Extras", label: "Lasso & Selection" },
+  { id: "telemetry", group: "Extras", label: "Updates & Telemetry" },
 ];
 
 const ROW_DIVIDER_STYLE = { borderColor: "var(--aside-border)" };
@@ -589,7 +572,6 @@ export function SettingsPage({
                     </div>
                   )}
                   {items.map((item) => {
-                    const Icon = item.icon;
                     const active = isActiveSidebar(item.id);
                     return (
                       <button
@@ -603,11 +585,6 @@ export function SettingsPage({
                         }`}
                         style={active ? { backgroundColor: "var(--aside-pill-active)" } : undefined}
                       >
-                        <span
-                          className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[6px] text-white shadow-xs ${item.badgeBg}`}
-                        >
-                          <Icon className="h-3 w-3" />
-                        </span>
                         <span className="truncate">{item.label}</span>
                       </button>
                     );

@@ -72,7 +72,7 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#08182c]">
+    <div className="flex min-h-screen flex-col bg-[#0a0a0c] text-[#f4f4f5]">
       <Header currentPath={path} onNavigate={navigate} />
       <main className="flex-1">{renderPage()}</main>
       <Footer onNavigate={navigate} />

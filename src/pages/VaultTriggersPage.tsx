@@ -1033,6 +1033,12 @@ export function VaultTriggersPage({
               { value: "anthropic", label: "Anthropic" },
               { value: "openrouter", label: "OpenRouter" },
               { value: "deepseek", label: "DeepSeek" },
+              { value: "groq", label: "Groq" },
+              { value: "cohere", label: "Cohere" },
+              { value: "mistral", label: "Mistral" },
+              { value: "perplexity", label: "Perplexity" },
+              { value: "xai", label: "xAI" },
+              { value: "together", label: "Together AI" },
             ]}
           />
           <Input

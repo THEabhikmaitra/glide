@@ -37,7 +37,7 @@ const TARGETS: TargetOption[] = [
     label: "Build from Source (Tauri v2 + Bun)",
     artifact: "Jump to PowerShell Build Commands",
     downloadHref: "#build-commands",
-    archNote: "Requires Rust toolchain, Node.js 20+, and Bun",
+    archNote: "Requires Rust toolchain, Node.js 22+, and Bun",
   },
 ];
 

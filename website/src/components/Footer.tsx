@@ -18,7 +18,7 @@ export function Footer({ onNavigate }: FooterProps) {
           e.preventDefault();
           onNavigate(href);
         }}
-        className="text-sm text-slate-600 transition-colors hover:text-[#08182c]"
+        className="text-sm text-slate-400 transition-colors hover:text-[#22d3ee]"
       >
         {label}
       </a>
@@ -26,7 +26,7 @@ export function Footer({ onNavigate }: FooterProps) {
   );
 
   return (
-    <footer className="border-t border-slate-200 bg-white">
+    <footer className="border-t border-[#23232a] bg-[#0a0a0c]">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:grid-cols-5">
           <div>
@@ -83,7 +83,7 @@ export function Footer({ onNavigate }: FooterProps) {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-200 pt-8 sm:flex-row sm:items-center">
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-[#23232a] pt-8 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2.5 text-xs text-slate-500">
             <GlideLogo className="h-5 w-5" />
             <span>© 2026 Glide Browser · Windows Tauri v2 + Patchright</span>
@@ -95,7 +95,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 e.preventDefault();
                 onNavigate("/developers");
               }}
-              className="hover:text-[#08182c]"
+              className="hover:text-[#22d3ee]"
             >
               MCP 127.0.0.1:41920
             </a>
@@ -105,7 +105,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 e.preventDefault();
                 onNavigate("/download");
               }}
-              className="hover:text-[#08182c]"
+              className="hover:text-[#22d3ee]"
             >
               Windows x64 / ARM64
             </a>
