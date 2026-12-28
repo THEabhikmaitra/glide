@@ -20,6 +20,59 @@ console.log = (...args: unknown[]) => {
 console.info = console.log;
 console.warn = console.log;
 
+// Capture uncaught exceptions and unhandled rejections so the sidecar
+// does not silently crash — report them to the Rust host via stderr and
+// attempt a graceful shutdown instead of an abrupt process exit.
+process.on("uncaughtException", (err) => {
+  const message = err instanceof Error ? err.message : String(err);
+  process.stderr.write(
+    `[sidecar] FATAL uncaughtException: ${message}\n${err instanceof Error ? err.stack ?? "" : ""}\n`,
+  );
+  try {
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "task/log",
+        params: {
+          runId: "sidecar",
+          timestamp: new Date().toISOString(),
+          level: "error",
+          source: "sidecar",
+          message: `Sidecar crashed: ${message}`,
+        },
+      }) + "\n",
+    );
+  } catch {
+    // stdout may be broken; ignore
+  }
+  process.exit(1);
+});
+
+process.on("unhandledRejection", (reason) => {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  process.stderr.write(
+    `[sidecar] FATAL unhandledRejection: ${message}\n${reason instanceof Error ? reason.stack ?? "" : ""}\n`,
+  );
+  try {
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "task/log",
+        params: {
+          runId: "sidecar",
+          timestamp: new Date().toISOString(),
+          level: "error",
+          source: "sidecar",
+          message: `Sidecar unhandled rejection: ${message}`,
+        },
+      }) + "\n",
+    );
+  } catch {
+    // stdout may be broken; ignore
+  }
+  // Do not exit immediately — let in-flight requests finish, but log the error.
+});
+
 interface JsonRpcMessage {
   jsonrpc: "2.0";
   id?: string | number | null;
@@ -34,11 +87,18 @@ const pendingHostCalls = new Map<
   {
     resolve: (val: unknown) => void;
     reject: (err: Error) => void;
+    timer: NodeJS.Timeout;
   }
 >();
 
+const HOST_RPC_TIMEOUT_MS = 30_000;
+
 function writeStdoutJson(payload: JsonRpcMessage): void {
-  process.stdout.write(`${JSON.stringify(payload)}\n`);
+  try {
+    process.stdout.write(`${JSON.stringify(payload)}\n`);
+  } catch {
+    // stdout pipe may be broken (EPIPE); swallow so we don't crash
+  }
 }
 
 function sendHostRpc(
@@ -47,7 +107,13 @@ function sendHostRpc(
 ): Promise<unknown> {
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
-    pendingHostCalls.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      pendingHostCalls.delete(id);
+      reject(new Error(`Host RPC timeout: ${method}`));
+    }, HOST_RPC_TIMEOUT_MS);
+    // Ensure the timer does not keep the process alive
+    timer.unref?.();
+    pendingHostCalls.set(id, { resolve, reject, timer });
     writeStdoutJson({
       jsonrpc: "2.0",
       id,
@@ -163,6 +229,7 @@ rl.on("line", (line) => {
     const pending = pendingHostCalls.get(key);
     if (pending) {
       pendingHostCalls.delete(key);
+      clearTimeout(pending.timer);
       if (msg.error) {
         pending.reject(new Error(msg.error.message));
       } else {
@@ -179,5 +246,13 @@ rl.on("line", (line) => {
 });
 
 rl.on("close", () => {
-  process.exit(0);
+  process.stderr.write("[sidecar] stdin closed by host\n");
+  // Reject any pending host RPC calls since the host is gone
+  for (const [key, pending] of pendingHostCalls) {
+    pendingHostCalls.delete(key);
+    clearTimeout(pending.timer);
+    pending.reject(new Error("Sidecar stdin closed by host"));
+  }
+  // Allow a brief flush window before exiting
+  setTimeout(() => process.exit(0), 500).unref?.();
 });
