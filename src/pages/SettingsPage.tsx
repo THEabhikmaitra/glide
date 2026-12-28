@@ -199,9 +199,8 @@ function ListRow({
     <Tag
       type={onClick ? "button" : undefined}
       onClick={onClick}
-      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
-        !first ? "border-t" : ""
-      } ${onClick ? "cursor-pointer hover:bg-[var(--aside-row-hover)]" : ""}`}
+      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${!first ? "border-t" : ""
+        } ${onClick ? "cursor-pointer hover:bg-[var(--aside-row-hover)]" : ""}`}
       style={ROW_DIVIDER_STYLE}
     >
       <div className="flex items-center gap-3 min-w-0">
@@ -227,11 +226,10 @@ function TabModeThumb({ mode, selected, onClick }: { mode: "san-francisco" | "ne
       className="flex flex-col items-center gap-1.5 cursor-pointer group"
     >
       <div
-        className={`relative h-[54px] w-[82px] overflow-hidden rounded-[9px] border transition-all ${
-          selected
+        className={`relative h-[54px] w-[82px] overflow-hidden rounded-[9px] border transition-all ${selected
             ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-[var(--aside-surface)] border-blue-500"
             : "border-[var(--aside-border-strong)] group-hover:opacity-90"
-        }`}
+          }`}
         style={{
           background: isSF
             ? "linear-gradient(135deg, #274c5b 0%, #3d7588 100%)"
@@ -270,9 +268,8 @@ function TabModeThumb({ mode, selected, onClick }: { mode: "san-francisco" | "ne
         )}
       </div>
       <span
-        className={`text-[11px] font-medium ${
-          selected ? "text-[var(--aside-text)]" : "text-[var(--aside-text-muted)]"
-        }`}
+        className={`text-[11px] font-medium ${selected ? "text-[var(--aside-text)]" : "text-[var(--aside-text-muted)]"
+          }`}
       >
         {isSF ? "San Francisco" : "New York"}
       </span>
@@ -347,8 +344,8 @@ export function SettingsPage({
 
   useEffect(() => {
     void Promise.all([
-      tauriBridge.detectLocalBrowsers().then(setBrowsers).catch(() => {}),
-      tauriBridge.detectLocalAgents().then(setAgents).catch(() => {}),
+      tauriBridge.detectLocalBrowsers().then(setBrowsers).catch(() => { }),
+      tauriBridge.detectLocalAgents().then(setAgents).catch(() => { }),
     ]);
   }, []);
 
@@ -509,8 +506,8 @@ export function SettingsPage({
   const sq = settingsSearch.trim().toLowerCase();
   const filteredItems = sq
     ? SIDEBAR_ITEMS.filter(
-        (m) => m.label.toLowerCase().includes(sq) || m.group.toLowerCase().includes(sq),
-      )
+      (m) => m.label.toLowerCase().includes(sq) || m.group.toLowerCase().includes(sq),
+    )
     : SIDEBAR_ITEMS;
 
   const isActiveSidebar = (id: SettingsView) => {
@@ -578,11 +575,10 @@ export function SettingsPage({
                         key={item.id}
                         type="button"
                         onClick={() => navigate(item.id, true)}
-                        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${
-                          active
+                        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${active
                             ? "font-semibold text-[var(--aside-text)]"
                             : "text-[var(--aside-text)]/85 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-                        }`}
+                          }`}
                         style={active ? { backgroundColor: "var(--aside-pill-active)" } : undefined}
                       >
                         <span className="truncate">{item.label}</span>
@@ -846,7 +842,7 @@ export function SettingsPage({
             {/* === ABOUT (drill-down) === */}
             {view === "about" && (
               <GroupedCard>
-                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.5</Badge>} />
+                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.8</Badge>} />
                 <ListRow
                   title="Check for Updates"
                   subtitle={`Feed: ${draft.updateFeedUrl || "default"}`}
