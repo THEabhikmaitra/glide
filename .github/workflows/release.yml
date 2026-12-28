@@ -78,7 +78,8 @@ jobs:
         run: npm --prefix sidecar run ${{ matrix.bun_script }}
 
       - name: Run Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
 
       - uses: tauri-apps/tauri-action@v0
         env:

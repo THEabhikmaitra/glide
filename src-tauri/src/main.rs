@@ -1575,7 +1575,7 @@ async fn create_webview_window(
         .build()
         .map_err(|e| format!("Failed creating webview window: {e}"))?;
 
-    let _ = webview.focus();
+    let _ = webview.set_focus();
     Ok(label)
 }
 
@@ -1584,7 +1584,7 @@ async fn focus_webview_window(app_handle: AppHandle, label: String) -> Result<()
     let webview = app_handle
         .get_webview_window(&label)
         .ok_or_else(|| format!("Webview window '{label}' not found"))?;
-    let _ = webview.focus();
+    let _ = webview.set_focus();
     Ok(())
 }
 
