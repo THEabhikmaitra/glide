@@ -19,10 +19,10 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: bun --prefix sidecar install
+      - run: npm --prefix sidecar ci
       - run: npm run build
-      - run: bun --prefix sidecar run typecheck
-      - run: bun --prefix sidecar run test
+      - run: npm --prefix sidecar run typecheck
+      - run: npm --prefix sidecar run test
 
   build-tauri:
     needs: verify
