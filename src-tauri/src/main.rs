@@ -1562,6 +1562,41 @@ fn clear_browsing_history(state: State<'_, Arc<AppState>>) -> Result<(), String>
 }
 
 #[tauri::command]
+async fn create_webview_window(
+    app_handle: AppHandle,
+    label: String,
+    url: String,
+    title: Option<String>,
+) -> Result<String, String> {
+    let webview = tauri::WebviewWindowBuilder::new(&app_handle, &label, tauri::WebviewUrl::External(url.parse().map_err(|e| format!("Invalid URL: {e}"))?))
+        .title(title.unwrap_or_else(|| label.clone()))
+        .inner_size(1280.0, 720.0)
+        .resizable(true)
+        .build()
+        .map_err(|e| format!("Failed creating webview window: {e}"))?;
+
+    let _ = webview.focus();
+    Ok(label)
+}
+
+#[tauri::command]
+async fn focus_webview_window(app_handle: AppHandle, label: String) -> Result<(), String> {
+    let webview = app_handle
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("Webview window '{label}' not found"))?;
+    let _ = webview.focus();
+    Ok(())
+}
+
+#[tauri::command]
+async fn close_webview_window(app_handle: AppHandle, label: String) -> Result<(), String> {
+    let webview = app_handle
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("Webview window '{label}' not found"))?;
+    webview.close().map_err(|e| format!("Failed closing webview window: {e}"))
+}
+
+#[tauri::command]
 async fn open_url_in_browser(
     state: State<'_, Arc<AppState>>,
     profile_id: String,
@@ -1940,6 +1975,9 @@ fn main() {
             save_bookmark,
             list_history,
             clear_browsing_history,
+            create_webview_window,
+            focus_webview_window,
+            close_webview_window,
             open_url_in_browser,
         ])
         .run(tauri::generate_context!())

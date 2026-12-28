@@ -155,7 +155,7 @@ export function Sidebar({
         </div>
 
         <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-zinc-500">
-          <span className="font-mono">v0.2.3</span>
+          <span className="font-mono">v0.2.4</span>
           <div className="flex items-center gap-1.5">
             {updateAvailableVersion && onSelectUpdate && (
               <button
