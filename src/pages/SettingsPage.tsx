@@ -1,39 +1,49 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   Bell,
   Blocks,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
   Cpu,
+  CreditCard,
   Download,
   Eye,
   EyeOff,
+  FolderKanban,
   FolderPlus,
   Globe,
+  Hand,
   KeyRound,
   Keyboard,
+  Languages,
   Laptop,
-  Layout,
-  Menu,
+  Lock,
+  MessageSquare,
   Monitor,
-  Moon,
   Plus,
+  Puzzle,
+  RefreshCw,
   RotateCcw,
   Save,
   Scan,
   Search,
-  Shield,
-  Sliders,
+  Settings,
   Sparkles,
-  Sun,
+  Terminal,
   Trash2,
+  User,
+  X,
 } from "lucide-react";
 import {
   Badge,
   Button,
-  Card,
   DataTable,
+  GlideLogo,
   Input,
   Select,
   Textarea,
@@ -44,6 +54,7 @@ import {
   type AppSettings,
   type DetectedAgent,
   type DetectedBrowser,
+  type GlideMetrics,
   type Project,
   type Workflow,
 } from "@/lib/tauri-bridge";
@@ -63,36 +74,70 @@ interface SettingsPageProps {
   projects: Project[];
   workflows: Workflow[];
   tasks: TaskItem[];
+  metrics: GlideMetrics;
   asidePrefs: AsidePrefs;
   onUpdateAsidePrefs: (next: AsidePrefs) => void;
   onNavigateTab: (tab: "console" | "profiles" | "routines" | "vault" | "settings") => void;
   layoutMode: "san-francisco" | "new-york";
   themeMode: "system" | "light" | "dark";
+  zoomLevel: number;
   setLayoutMode: (m: "san-francisco" | "new-york") => void;
   setThemeMode: (m: "system" | "light" | "dark") => void;
+  setZoomLevel: (z: number) => void;
   onSettingsSaved: (next: AppSettings) => void;
   onRefreshAll: () => void;
   onOpenOnboarding: () => void;
+  onClose?: () => void;
 }
 
-type SettingsSection =
+type SettingsView =
   | "general"
-  | "appearance"
-  | "models"
-  | "routines"
-  | "memories"
-  | "context_awareness"
-  | "notifications"
-  | "lasso"
-  | "devices"
+  | "account"
+  | "about"
+  | "languages"
   | "shortcuts"
+  | "sidebar_prefs"
+  | "plan"
+  | "devices"
+  | "notifications"
   | "privacy"
-  | "telemetry"
+  | "models"
   | "capabilities"
-  | "sandbox"
+  | "memory"
+  | "permissions"
+  | "developers"
   | "vault_opts"
+  | "context_awareness"
+  | "routines"
+  | "channels"
   | "projects"
-  | "developers";
+  | "lasso"
+  | "telemetry";
+
+const VIEW_TITLES: Record<SettingsView, string> = {
+  general: "General",
+  account: "Account",
+  about: "About",
+  languages: "Languages",
+  shortcuts: "Keyboard shortcuts",
+  sidebar_prefs: "Sidebar & previews",
+  plan: "Plan & usage",
+  devices: "Devices",
+  notifications: "Notifications",
+  privacy: "Privacy",
+  models: "Models",
+  capabilities: "Capabilities",
+  memory: "Memory",
+  permissions: "Permissions",
+  developers: "Developers",
+  vault_opts: "Aside Vault",
+  context_awareness: "Context Awareness",
+  routines: "Routines",
+  channels: "Channels",
+  projects: "Projects",
+  lasso: "Lasso & Selection",
+  telemetry: "Updates & Telemetry",
+};
 
 interface SkillDef {
   key: string;
@@ -110,23 +155,172 @@ const BUILTIN_SKILLS: SkillDef[] = [
   { key: "computer_use", label: "OS Computer Use (Opt-In)", desc: "Allow local desktop automation outside browser sandbox when explicitly granted." },
 ];
 
+interface NavEntry {
+  id: SettingsView;
+  group: "primary" | "Agent" | "Features" | "Extras";
+  label: string;
+  icon: typeof Settings;
+  badgeBg: string;
+}
+
+const SIDEBAR_ITEMS: NavEntry[] = [
+  { id: "general", group: "primary", label: "General", icon: Settings, badgeBg: "bg-zinc-500" },
+  { id: "plan", group: "primary", label: "Plan & usage", icon: CreditCard, badgeBg: "bg-emerald-500" },
+  { id: "devices", group: "primary", label: "Devices", icon: Laptop, badgeBg: "bg-slate-500" },
+  { id: "notifications", group: "primary", label: "Notifications", icon: Bell, badgeBg: "bg-rose-500" },
+  { id: "privacy", group: "primary", label: "Privacy", icon: Hand, badgeBg: "bg-blue-500" },
+
+  { id: "models", group: "Agent", label: "Models", icon: Cpu, badgeBg: "bg-indigo-500" },
+  { id: "capabilities", group: "Agent", label: "Capabilities", icon: Blocks, badgeBg: "bg-amber-500" },
+  { id: "memory", group: "Agent", label: "Memory", icon: BookOpen, badgeBg: "bg-green-500" },
+  { id: "permissions", group: "Agent", label: "Permissions", icon: Lock, badgeBg: "bg-zinc-500" },
+  { id: "developers", group: "Agent", label: "Developers", icon: Terminal, badgeBg: "bg-zinc-800" },
+
+  { id: "vault_opts", group: "Features", label: "Aside Vault", icon: KeyRound, badgeBg: "bg-zinc-800" },
+  { id: "context_awareness", group: "Features", label: "Context Awareness", icon: Sparkles, badgeBg: "bg-violet-500" },
+  { id: "routines", group: "Features", label: "Routines", icon: RefreshCw, badgeBg: "bg-amber-500" },
+  { id: "channels", group: "Features", label: "Channels", icon: MessageSquare, badgeBg: "bg-emerald-500" },
+
+  { id: "projects", group: "Extras", label: "Projects", icon: FolderKanban, badgeBg: "bg-teal-500" },
+  { id: "lasso", group: "Extras", label: "Lasso & Selection", icon: Scan, badgeBg: "bg-purple-500" },
+  { id: "telemetry", group: "Extras", label: "Updates & Telemetry", icon: Download, badgeBg: "bg-sky-500" },
+];
+
+const ROW_DIVIDER_STYLE = { borderColor: "var(--aside-border)" };
+
+function GroupedCard({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`aside-group-card overflow-hidden ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+function ListRow({
+  icon,
+  title,
+  subtitle,
+  right,
+  onClick,
+  first = false,
+}: {
+  icon?: ReactNode;
+  title: string;
+  subtitle?: string;
+  right?: ReactNode;
+  onClick?: () => void;
+  first?: boolean;
+}) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
+        !first ? "border-t" : ""
+      } ${onClick ? "cursor-pointer hover:bg-[var(--aside-row-hover)]" : ""}`}
+      style={ROW_DIVIDER_STYLE}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        {icon && <span className="shrink-0 text-[var(--aside-text-muted)]">{icon}</span>}
+        <div className="min-w-0">
+          <div className="text-[13px] font-medium text-[var(--aside-text)] truncate">{title}</div>
+          {subtitle && (
+            <div className="text-[11px] text-[var(--aside-text-muted)] truncate">{subtitle}</div>
+          )}
+        </div>
+      </div>
+      {right && <div className="flex items-center gap-2 shrink-0">{right}</div>}
+    </Tag>
+  );
+}
+
+function TabModeThumb({ mode, selected, onClick }: { mode: "san-francisco" | "new-york"; selected: boolean; onClick: () => void }) {
+  const isSF = mode === "san-francisco";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center gap-1.5 cursor-pointer group"
+    >
+      <div
+        className={`relative h-[54px] w-[82px] overflow-hidden rounded-[9px] border transition-all ${
+          selected
+            ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-[var(--aside-surface)] border-blue-500"
+            : "border-[var(--aside-border-strong)] group-hover:opacity-90"
+        }`}
+        style={{
+          background: isSF
+            ? "linear-gradient(135deg, #274c5b 0%, #3d7588 100%)"
+            : "linear-gradient(135deg, #3c3428 0%, #241f18 100%)",
+        }}
+      >
+        {isSF ? (
+          <>
+            <div className="flex items-center gap-0.5 px-1.5 pt-1.5">
+              <span className="h-1 w-1 rounded-full bg-rose-400" />
+              <span className="h-1 w-1 rounded-full bg-amber-300" />
+              <span className="h-1 w-1 rounded-full bg-emerald-400" />
+              <span className="ml-1 h-2 flex-1 rounded-sm bg-white/75" />
+              <span className="h-2 w-3 rounded-sm bg-white/30" />
+            </div>
+            <div className="mx-1.5 mt-1 h-1.5 rounded-sm bg-white/25" />
+            <div className="mx-1.5 mt-1.5 h-7 rounded-sm bg-white/15" />
+          </>
+        ) : (
+          <div className="flex h-full">
+            <div className="w-[24px] h-full bg-black/30 p-1 space-y-1">
+              <div className="flex gap-0.5">
+                <span className="h-1 w-1 rounded-full bg-rose-400" />
+                <span className="h-1 w-1 rounded-full bg-amber-300" />
+                <span className="h-1 w-1 rounded-full bg-emerald-400" />
+              </div>
+              <div className="h-1.5 w-full rounded-sm bg-amber-200/70" />
+              <div className="h-1.5 w-4/5 rounded-sm bg-white/35" />
+              <div className="h-1.5 w-full rounded-sm bg-white/25" />
+              <div className="h-1.5 w-3/4 rounded-sm bg-white/25" />
+            </div>
+            <div className="flex-1 p-1.5">
+              <div className="h-full rounded-sm bg-white/10" />
+            </div>
+          </div>
+        )}
+      </div>
+      <span
+        className={`text-[11px] font-medium ${
+          selected ? "text-[var(--aside-text)]" : "text-[var(--aside-text-muted)]"
+        }`}
+      >
+        {isSF ? "San Francisco" : "New York"}
+      </span>
+    </button>
+  );
+}
+
 export function SettingsPage({
   appSettings,
   projects,
   workflows,
   tasks,
+  metrics,
   asidePrefs,
   onUpdateAsidePrefs,
   onNavigateTab,
   layoutMode,
   themeMode,
+  zoomLevel,
   setLayoutMode,
   setThemeMode,
+  setZoomLevel,
   onSettingsSaved,
   onRefreshAll,
   onOpenOnboarding,
+  onClose,
 }: SettingsPageProps) {
-  const [section, setSection] = useState<SettingsSection>("general");
+  const [history, setHistory] = useState<SettingsView[]>(["general"]);
+  const [histIdx, setHistIdx] = useState(0);
+  const view = history[histIdx];
+
   const [settingsSearch, setSettingsSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
@@ -148,6 +342,22 @@ export function SettingsPage({
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
+  const navigate = (next: SettingsView, resetStack = false) => {
+    setBanner(null);
+    if (resetStack) {
+      setHistory([next]);
+      setHistIdx(0);
+      return;
+    }
+    if (next === view) return;
+    const trimmed = history.slice(0, histIdx + 1);
+    setHistory([...trimmed, next]);
+    setHistIdx(trimmed.length);
+  };
+
+  const canBack = histIdx > 0;
+  const canForward = histIdx < history.length - 1;
+
   useEffect(() => {
     setDraft(appSettings);
   }, [appSettings]);
@@ -164,27 +374,13 @@ export function SettingsPage({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         searchInputRef.current?.focus();
+      } else if (e.key === "Escape" && onClose) {
+        onClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const moveSidebarSection = (id: SidebarSectionId, dir: -1 | 1) => {
-    const idx = asidePrefs.sidebarOrder.indexOf(id);
-    const nextIdx = idx + dir;
-    if (idx === -1 || nextIdx < 0 || nextIdx >= asidePrefs.sidebarOrder.length) return;
-    const order = [...asidePrefs.sidebarOrder];
-    [order[idx], order[nextIdx]] = [order[nextIdx], order[idx]];
-    onUpdateAsidePrefs({ ...asidePrefs, sidebarOrder: order });
-  };
-
-  const toggleSidebarSection = (id: SidebarSectionId) => {
-    const hidden = asidePrefs.hiddenSidebarSections.includes(id)
-      ? asidePrefs.hiddenSidebarSections.filter((x) => x !== id)
-      : [...asidePrefs.hiddenSidebarSections, id];
-    onUpdateAsidePrefs({ ...asidePrefs, hiddenSidebarSections: hidden });
-  };
+  }, [onClose]);
 
   const parsedSkills: Record<string, boolean> = (() => {
     try {
@@ -217,8 +413,24 @@ export function SettingsPage({
     }
   };
 
+  const moveSidebarSection = (id: SidebarSectionId, dir: -1 | 1) => {
+    const idx = asidePrefs.sidebarOrder.indexOf(id);
+    const nextIdx = idx + dir;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= asidePrefs.sidebarOrder.length) return;
+    const order = [...asidePrefs.sidebarOrder];
+    [order[idx], order[nextIdx]] = [order[nextIdx], order[idx]];
+    onUpdateAsidePrefs({ ...asidePrefs, sidebarOrder: order });
+  };
+
+  const toggleSidebarSection = (id: SidebarSectionId) => {
+    const hidden = asidePrefs.hiddenSidebarSections.includes(id)
+      ? asidePrefs.hiddenSidebarSections.filter((x) => x !== id)
+      : [...asidePrefs.hiddenSidebarSections, id];
+    onUpdateAsidePrefs({ ...asidePrefs, hiddenSidebarSections: hidden });
+  };
+
   const toggleSkill = (key: string) => {
-    const updated = { ...parsedSkills, [key]: !parsedSkills[key] };
+    const updated = { ...parsedSkills, [key]: !(parsedSkills[key] ?? true) };
     void saveDraft({ ...draft, skillsJson: JSON.stringify(updated) }, `Updated skill '${key}'.`);
   };
 
@@ -235,10 +447,7 @@ export function SettingsPage({
     const dir = sandboxDirInput.trim();
     if (!dir || draft.sandboxAllowedDirs.includes(dir)) return;
     setSandboxDirInput("");
-    void saveDraft({
-      ...draft,
-      sandboxAllowedDirs: [...draft.sandboxAllowedDirs, dir],
-    });
+    void saveDraft({ ...draft, sandboxAllowedDirs: [...draft.sandboxAllowedDirs, dir] });
   };
 
   const addMcpConnector = (e: React.FormEvent) => {
@@ -293,28 +502,12 @@ export function SettingsPage({
   };
 
   const projectColumns: DataColumn<Project>[] = [
-    {
-      key: "name",
-      header: "Project",
-      render: (p) => <span className="font-semibold text-zinc-100">{p.name}</span>,
-    },
-    {
-      key: "url",
-      header: "Default URL",
-      render: (p) => (
-        <span className="font-mono text-[11px] text-zinc-400">{p.startUrl ?? "—"}</span>
-      ),
-    },
-    {
-      key: "folder",
-      header: "Workspace Folder",
-      render: (p) => (
-        <span className="font-mono text-[11px] text-zinc-400">{p.folderPath ?? "—"}</span>
-      ),
-    },
+    { key: "name", header: "Project", render: (p) => <span className="font-semibold">{p.name}</span> },
+    { key: "url", header: "Default URL", render: (p) => <span className="font-mono text-[11px] text-[var(--aside-text-muted)]">{p.startUrl ?? "—"}</span> },
+    { key: "folder", header: "Folder", render: (p) => <span className="font-mono text-[11px] text-[var(--aside-text-muted)]">{p.folderPath ?? "—"}</span> },
     {
       key: "actions",
-      header: "Remove",
+      header: "",
       align: "right",
       render: (p) => (
         <Button
@@ -330,628 +523,1200 @@ export function SettingsPage({
     },
   ];
 
-  const MENU: Array<{ id: SettingsSection; group: string; label: string }> = [
-    { id: "general", group: "Settings", label: "General & Browser" },
-    { id: "appearance", group: "Settings", label: "Appearance & Sidebar" },
-    { id: "models", group: "Settings", label: "Models & Effort" },
-    { id: "notifications", group: "Settings", label: "Notifications" },
-    { id: "lasso", group: "Settings", label: "Lasso & Selection" },
-    { id: "shortcuts", group: "Settings", label: "Keyboard Shortcuts" },
-    { id: "privacy", group: "Settings", label: "Privacy & Import" },
-    { id: "telemetry", group: "Settings", label: "Updates & Telemetry" },
-    { id: "capabilities", group: "Agent", label: "Capabilities, Skills & MCP" },
-    { id: "sandbox", group: "Agent", label: "Permissions & Sandbox" },
-    { id: "context_awareness", group: "Agent", label: "Context Awareness" },
-    { id: "memories", group: "Agent", label: "Memories" },
-    { id: "routines", group: "Features", label: "Routines" },
-    { id: "vault_opts", group: "Features", label: "Vault Controls" },
-    { id: "projects", group: "Features", label: "Projects" },
-    { id: "devices", group: "Features", label: "Devices & Sync" },
-    { id: "developers", group: "Features", label: "Channels & Developers" },
-  ];
-
   const sq = settingsSearch.trim().toLowerCase();
-  const filteredMenu = sq
-    ? MENU.filter((m) => m.label.toLowerCase().includes(sq) || m.group.toLowerCase().includes(sq))
-    : MENU;
+  const filteredItems = sq
+    ? SIDEBAR_ITEMS.filter(
+        (m) => m.label.toLowerCase().includes(sq) || m.group.toLowerCase().includes(sq),
+      )
+    : SIDEBAR_ITEMS;
+
+  const isActiveSidebar = (id: SettingsView) => {
+    if (view === id) return true;
+    if (id === "general" && ["account", "about", "languages", "shortcuts", "sidebar_prefs"].includes(view)) {
+      return true;
+    }
+    return false;
+  };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
-      <Card title="Control Settings" className="lg:col-span-1 h-fit">
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+    <div className="flex h-full min-h-[560px] w-full items-center justify-center p-4 sm:p-8">
+      {/* Floating centered Aside-style Settings sheet */}
+      <div
+        className="aside-sheet relative flex h-[78vh] max-h-[720px] min-h-[520px] w-full max-w-[900px] overflow-hidden"
+        style={{ color: "var(--aside-text)" }}
+      >
+        {/* Left Navigation Rail */}
+        <aside
+          className="flex w-[220px] shrink-0 flex-col border-r p-3 overflow-y-auto"
+          style={{
+            backgroundColor: "var(--aside-sidebar-bg)",
+            borderColor: "var(--aside-border)",
+          }}
+        >
+          <div className="px-1.5 pt-1 pb-2 text-[12px] font-semibold text-[var(--aside-text-muted)]">
+            Settings
+          </div>
+
+          {/* Full-pill Search bar */}
+          <div
+            className="mb-3 flex items-center gap-2 rounded-full border px-3 py-1.5"
+            style={{
+              backgroundColor: "var(--aside-surface)",
+              borderColor: "var(--aside-border)",
+            }}
+          >
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--aside-text-dim)]" />
             <input
               ref={searchInputRef}
               type="text"
               value={settingsSearch}
               onChange={(e) => setSettingsSearch(e.target.value)}
-              placeholder="Search settings (Ctrl+F)..."
-              className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+              placeholder="Search"
+              className="flex-1 bg-transparent text-[12px] text-[var(--aside-text)] placeholder:text-[var(--aside-text-dim)] focus:outline-none min-w-0"
             />
           </div>
-          {["Settings", "Agent", "Features"].map((grp) => {
-            const items = filteredMenu.filter((m) => m.group === grp);
-            if (items.length === 0) return null;
-            return (
-              <div key={grp} className="space-y-1">
-                <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  {grp}
+
+          {/* Grouped items with macOS-style colorful rounded-square icon tiles */}
+          <div className="flex-1 space-y-3.5">
+            {(["primary", "Agent", "Features", "Extras"] as const).map((grp) => {
+              const items = filteredItems.filter((i) => i.group === grp);
+              if (items.length === 0) return null;
+              return (
+                <div key={grp} className="space-y-0.5">
+                  {grp !== "primary" && (
+                    <div className="px-2 pb-1 text-[11px] font-medium text-[var(--aside-text-dim)]">
+                      {grp}
+                    </div>
+                  )}
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active = isActiveSidebar(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigate(item.id, true)}
+                        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${
+                          active
+                            ? "font-semibold text-[var(--aside-text)]"
+                            : "text-[var(--aside-text)]/85 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                        }`}
+                        style={active ? { backgroundColor: "var(--aside-pill-active)" } : undefined}
+                      >
+                        <span
+                          className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[6px] text-white shadow-xs ${item.badgeBg}`}
+                        >
+                          <Icon className="h-3 w-3" />
+                        </span>
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                {items.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSection(m.id)}
-                    className={`w-full rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
-                      section === m.id
-                        ? "bg-cyan-500/15 text-cyan-200 border border-cyan-500/30 font-semibold"
-                        : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-          <div className="border-t border-zinc-800 pt-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="w-full"
-              icon={<RotateCcw className="h-3.5 w-3.5" />}
-              onClick={onOpenOnboarding}
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Right Detail Pane */}
+        <section className="flex flex-1 flex-col min-w-0" style={{ backgroundColor: "var(--aside-surface)" }}>
+          {/* Sticky Header Bar with < | > history, centered title, and × close */}
+          <div className="relative flex h-12 shrink-0 items-center justify-between px-4">
+            <div
+              className="inline-flex items-center rounded-full border p-0.5"
+              style={{
+                borderColor: "var(--aside-border)",
+                backgroundColor: "var(--aside-panel)",
+              }}
             >
-              Re-run Onboarding Wizard
-            </Button>
-          </div>
-        </div>
-      </Card>
-
-      <div className="space-y-5 lg:col-span-3">
-        {banner && (
-          <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
-            {banner}
-          </div>
-        )}
-
-        {section === "general" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Sliders className="h-4 w-4 text-cyan-400" />
-                General, Omnibox & Tab Behavior
-              </span>
-            }
-          >
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Operator / Workspace Name"
-                  value={draft.userDisplayName ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, userDisplayName: e.target.value || null })
-                  }
-                />
-                <Select
-                  label="Default Search Engine"
-                  value={draft.defaultSearchEngine}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      defaultSearchEngine: e.target.value as AppSettings["defaultSearchEngine"],
-                    })
-                  }
-                  options={[
-                    { value: "google", label: "Google Search" },
-                    { value: "duckduckgo", label: "DuckDuckGo" },
-                    { value: "brave", label: "Brave Search" },
-                  ]}
-                />
-                <Select
-                  label="Omnibox Default Mode"
-                  value={draft.newTabDefaultMode}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      newTabDefaultMode: e.target.value as AppSettings["newTabDefaultMode"],
-                    })
-                  }
-                  options={[
-                    { value: "ask", label: "Ask (Autonomous AI Task)" },
-                    { value: "search", label: "Search (URL / Web / @history)" },
-                  ]}
-                />
-                <Select
-                  label="Clean Up Agent-Opened Tabs"
-                  value={String(draft.autoCleanupTabsMin)}
-                  onChange={(e) =>
-                    setDraft({ ...draft, autoCleanupTabsMin: Number(e.target.value) })
-                  }
-                  options={[
-                    { value: "0", label: "Immediately on completion" },
-                    { value: "15", label: "After 15 minutes" },
-                    { value: "-1", label: "Never" },
-                  ]}
-                />
-                <Select
-                  label="Chats: Follow-up Message Behavior"
-                  value={asidePrefs.followUpMode}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({
-                      ...asidePrefs,
-                      followUpMode: e.target.value as FollowUpMode,
-                    })
-                  }
-                  options={[
-                    { value: "after_task", label: "After the task (Queue until done)" },
-                    { value: "right_away", label: "Right away (Steer active run)" },
-                  ]}
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.completionSound}
-                  onChange={(e) =>
-                    setDraft({ ...draft, completionSound: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Play completion chime when background bots finish or require HITL approval
-              </label>
-
-              <Button
-                loading={saving}
-                icon={<Save className="h-3.5 w-3.5" />}
-                onClick={() => void saveDraft(draft)}
+              <button
+                type="button"
+                disabled={!canBack}
+                onClick={() => canBack && setHistIdx((i) => i - 1)}
+                aria-label="Previous settings view"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] disabled:opacity-30 cursor-pointer disabled:pointer-events-none"
               >
-                Save General Settings
-              </Button>
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="h-3.5 w-px" style={{ backgroundColor: "var(--aside-border)" }} />
+              <button
+                type="button"
+                disabled={!canForward}
+                onClick={() => canForward && setHistIdx((i) => i + 1)}
+                aria-label="Next settings view"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] disabled:opacity-30 cursor-pointer disabled:pointer-events-none"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
-          </Card>
-        )}
 
-        {section === "appearance" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Monitor className="h-4 w-4 text-cyan-400" />
-                Appearance & Layout
-              </span>
-            }
-            subtitle="Choose your tab layout and color theme."
-          >
-            <div className="space-y-5">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-3">
-                  Tab Layout
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    onClick={() => setLayoutMode("san-francisco")}
-                    className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
-                      layoutMode === "san-francisco"
-                        ? "border-cyan-500/50 bg-cyan-500/10 text-zinc-100"
-                        : "border-zinc-800 bg-zinc-900/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Layout className="h-4 w-4 shrink-0" />
-                    <div>
-                      <div className="text-sm font-semibold">San Francisco</div>
-                      <div className="text-[10px] text-zinc-500">
-                        Tabs across the top · dedicated sidebar
-                      </div>
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => setLayoutMode("new-york")}
-                    className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
-                      layoutMode === "new-york"
-                        ? "border-cyan-500/50 bg-cyan-500/10 text-zinc-100"
-                        : "border-zinc-800 bg-zinc-900/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Menu className="h-4 w-4 shrink-0" />
-                    <div>
-                      <div className="text-sm font-semibold">New York</div>
-                      <div className="text-[10px] text-zinc-500">
-                        Tabs vertical in left sidebar · with tasks & projects
-                      </div>
-                    </div>
-                  </button>
-                </div>
+            <h2 className="absolute left-1/2 -translate-x-1/2 text-[14px] font-semibold text-[var(--aside-text)]">
+              {VIEW_TITLES[view]}
+            </h2>
+
+            {onClose ? (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close settings"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : (
+              <div className="w-7" />
+            )}
+          </div>
+
+          {/* Scrollable Detail Content */}
+          <div className="flex-1 overflow-y-auto px-6 pb-8 pt-1 space-y-5">
+            {banner && (
+              <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-3.5 py-2 text-xs text-blue-600 dark:text-blue-300">
+                {banner}
               </div>
+            )}
 
-              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-3">
-                  Color Theme
+            {/* === GENERAL (exact screenshot layout) === */}
+            {view === "general" && (
+              <>
+                {/* Standalone Default Browser Banner Card */}
+                <div className="aside-group-card flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <GlideLogo className="h-5 w-5 shrink-0" />
+                    <span className="text-[13px] font-medium text-[var(--aside-text)] truncate">
+                      Glide works best as your default browser
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBanner("To set Glide as default on Windows, open Settings → Apps → Default apps.")
+                    }
+                    className="shrink-0 rounded-lg border px-3 py-1 text-[12px] font-medium text-[var(--aside-text)] hover:bg-[var(--aside-row-hover)] cursor-pointer transition-colors"
+                    style={{
+                      borderColor: "var(--aside-border)",
+                      backgroundColor: "var(--aside-panel)",
+                    }}
+                  >
+                    Set as default
+                  </button>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {([
-                    ["system", "System", Monitor],
-                    ["light", "Light", Sun],
-                    ["dark", "Dark", Moon],
-                  ] as const).map(([value, label, Icon]) => (
-                    <button
-                      key={value}
-                      onClick={() =>
-                        setThemeMode(value as "system" | "light" | "dark")
-                      }
-                      className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
-                        themeMode === value
-                          ? "border-cyan-500/50 bg-cyan-500/10 text-zinc-100"
-                          : "border-zinc-800 bg-zinc-900/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <div>
-                        <div className="text-sm font-semibold">{label}</div>
-                        <div className="text-[10px] text-zinc-500">
-                          {value === "system"
-                            ? "Follows OS preference"
-                            : value === "light"
-                            ? "Light neutral surfaces"
-                            : "Dark neutral surfaces"}
+
+                {/* Account & Core Rows Grouped Card */}
+                <GroupedCard>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                        style={{ backgroundColor: "var(--aside-pill-active)" }}
+                      >
+                        <User className="h-5 w-5 text-[var(--aside-text-muted)]" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-[var(--aside-text)] truncate">
+                          {draft.userDisplayName || "Local Operator"}
+                        </div>
+                        <div className="text-[11px] text-[var(--aside-text-muted)] truncate">
+                          Local-first · Windows DPAPI encrypted
                         </div>
                       </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Sidebar Sections (Reorder or Hide)
-                </div>
-                {asidePrefs.sidebarOrder.map((secId, idx) => {
-                  const hidden = asidePrefs.hiddenSidebarSections.includes(secId);
-                  return (
-                    <div
-                      key={secId}
-                      className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-1.5 text-xs"
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate("account")}
+                      className="flex items-center gap-1.5 rounded-lg border px-3 py-1 text-[12px] font-medium hover:bg-[var(--aside-row-hover)] cursor-pointer transition-colors"
+                      style={{
+                        borderColor: "var(--aside-border)",
+                        backgroundColor: "var(--aside-panel)",
+                      }}
                     >
-                      <span className={hidden ? "text-zinc-500 line-through" : "text-zinc-200"}>
-                        {SIDEBAR_SECTION_LABELS[secId]}
+                      Manage
+                      <ChevronRight className="h-3.5 w-3.5 text-[var(--aside-text-dim)]" />
+                    </button>
+                  </div>
+
+                  <ListRow
+                    icon={<Globe className="h-4 w-4" />}
+                    title="About"
+                    right={<ChevronRight className="h-4 w-4 text-[var(--aside-text-dim)]" />}
+                    onClick={() => navigate("about")}
+                  />
+                  <ListRow
+                    icon={<Languages className="h-4 w-4" />}
+                    title="Languages"
+                    right={<ChevronRight className="h-4 w-4 text-[var(--aside-text-dim)]" />}
+                    onClick={() => navigate("languages")}
+                  />
+                  <ListRow
+                    icon={<Keyboard className="h-4 w-4" />}
+                    title="Keyboard shortcuts"
+                    right={<ChevronRight className="h-4 w-4 text-[var(--aside-text-dim)]" />}
+                    onClick={() => navigate("shortcuts")}
+                  />
+                  <ListRow
+                    icon={<Puzzle className="h-4 w-4" />}
+                    title="Extensions"
+                    right={<ArrowUpRight className="h-4 w-4 text-[var(--aside-text-dim)]" />}
+                    onClick={() => navigate("capabilities", true)}
+                  />
+                </GroupedCard>
+
+                {/* Appearance Section */}
+                <div className="space-y-2">
+                  <div className="px-1 text-[13px] font-semibold text-[var(--aside-text)]">
+                    Appearance
+                  </div>
+                  <GroupedCard>
+                    <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                      <span className="text-[13px] font-medium text-[var(--aside-text)]">
+                        Tab mode
                       </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => moveSidebarSection(secId, -1)}
-                          disabled={idx === 0}
-                          className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30 cursor-pointer"
-                          title="Move up"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveSidebarSection(secId, 1)}
-                          disabled={idx === asidePrefs.sidebarOrder.length - 1}
-                          className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30 cursor-pointer"
-                          title="Move down"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleSidebarSection(secId)}
-                          className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-cyan-300 cursor-pointer"
-                          title={hidden ? "Show section" : "Hide section"}
-                        >
-                          {hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        </button>
+                      <div className="flex items-center gap-3.5">
+                        <TabModeThumb
+                          mode="san-francisco"
+                          selected={layoutMode === "san-francisco"}
+                          onClick={() => setLayoutMode("san-francisco")}
+                        />
+                        <TabModeThumb
+                          mode="new-york"
+                          selected={layoutMode === "new-york"}
+                          onClick={() => setLayoutMode("new-york")}
+                        />
                       </div>
                     </div>
-                  );
-                })}
-              </div>
 
-              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-2 text-xs text-zinc-300">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
-                  Link Preview Windows
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={asidePrefs.peekEnabled}
-                    onChange={(e) =>
-                      onUpdateAsidePrefs({ ...asidePrefs, peekEnabled: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                  />
-                  Enable Peek (Shift-click links to preview without leaving page)
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={asidePrefs.miniAsideEnabled}
-                    onChange={(e) =>
-                      onUpdateAsidePrefs({ ...asidePrefs, miniAsideEnabled: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                  />
-                  Enable Mini Glide compact window for external links
-                </label>
-              </div>
-
-              <Button
-                loading={saving}
-                icon={<Save className="h-3.5 w-3.5" />}
-                onClick={() => void saveDraft(draft)}
-              >
-                Save Appearance
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {section === "models" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-cyan-400" />
-                Models, Reasoning Effort & Providers
-              </span>
-            }
-            subtitle="Configure default reasoning effort, model tier, and manage BYOK provider keys."
-          >
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Select
-                  label="Default Reasoning Effort"
-                  value={asidePrefs.defaultEffort}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({
-                      ...asidePrefs,
-                      defaultEffort: e.target.value as EffortMode,
-                    })
-                  }
-                  options={[
-                    { value: "standard", label: "Standard (Fast)" },
-                    { value: "deep", label: "Deep Reasoning" },
-                    { value: "ultrabrowse", label: "Ultrabrowse (Multi-source research)" },
-                  ]}
-                />
-                <Select
-                  label="Default Permission Mode"
-                  value={asidePrefs.defaultPermissionMode}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({
-                      ...asidePrefs,
-                      defaultPermissionMode: e.target.value as PermissionMode,
-                    })
-                  }
-                  options={[
-                    { value: "read_only", label: "Read only" },
-                    { value: "guard", label: "Guard (Ask first on sensitive actions)" },
-                    { value: "full_access", label: "Full access" },
-                  ]}
-                />
-                <Select
-                  label="Model Tier"
-                  value={draft.defaultModelTier}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      defaultModelTier: e.target.value as AppSettings["defaultModelTier"],
-                    })
-                  }
-                  options={[
-                    { value: "normal", label: "Normal (Full capability)" },
-                    { value: "instant", label: "Instant (Fast / Summary)" },
-                  ]}
-                />
-                <Input
-                  label="Light / Summary Model ID"
-                  value={draft.lightModel ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, lightModel: e.target.value || null })
-                  }
-                  placeholder="qwen2.5:7b"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  loading={saving}
-                  icon={<Save className="h-3.5 w-3.5" />}
-                  onClick={() => void saveDraft(draft)}
-                >
-                  Save Model Settings
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => onNavigateTab("vault")}
-                >
-                  Manage BYOK Keys in Vault →
-                </Button>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {section === "routines" && (
-          <Card
-            title="Routines (Scheduled Recurring Tasks)"
-            subtitle={`${workflows.length} compiled routine(s) registered. Routines run locally while Glide is open and online.`}
-          >
-            <div className="space-y-3 text-xs">
-              {workflows.length === 0 ? (
-                <p className="text-zinc-400">No routines created yet.</p>
-              ) : (
-                workflows.slice(0, 5).map((wf) => (
-                  <div key={wf.id} className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-                    <div>
-                      <div className="font-semibold text-zinc-100">{wf.name}</div>
-                      <div className="text-[10px] text-zinc-400">{wf.cronSchedule ?? "Manual / Trigger"}</div>
+                    <div
+                      className="flex items-center justify-between gap-4 border-t px-4 py-3"
+                      style={ROW_DIVIDER_STYLE}
+                    >
+                      <span className="text-[13px] font-medium text-[var(--aside-text)]">
+                        Theme
+                      </span>
+                      <div className="relative flex items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-[var(--aside-row-hover)] transition-colors">
+                        <Monitor className="h-3.5 w-3.5 text-[var(--aside-text-muted)]" />
+                        <select
+                          aria-label="Theme"
+                          value={themeMode}
+                          onChange={(e) => setThemeMode(e.target.value as "system" | "light" | "dark")}
+                          className="appearance-none bg-transparent pr-5 text-[13px] font-medium text-[var(--aside-text)] focus:outline-none cursor-pointer"
+                        >
+                          <option value="system">System</option>
+                          <option value="light">Light</option>
+                          <option value="dark">Dark</option>
+                        </select>
+                        <ChevronsUpDown className="pointer-events-none h-3.5 w-3.5 -ml-4 text-[var(--aside-text-dim)]" />
+                      </div>
                     </div>
-                    <Badge tone={wf.enabled ? "emerald" : "neutral"}>{wf.enabled ? "Enabled" : "Paused"}</Badge>
+
+                    <div
+                      className="flex items-center justify-between gap-4 border-t px-4 py-3"
+                      style={ROW_DIVIDER_STYLE}
+                    >
+                      <span className="text-[13px] font-medium text-[var(--aside-text)]">
+                        Zoom level
+                      </span>
+                      <div className="relative flex items-center rounded-lg px-2 py-1 hover:bg-[var(--aside-row-hover)] transition-colors">
+                        <select
+                          aria-label="Zoom level"
+                          value={zoomLevel}
+                          onChange={(e) => setZoomLevel(Number(e.target.value))}
+                          className="appearance-none bg-transparent pr-5 text-[13px] font-medium text-[var(--aside-text)] focus:outline-none cursor-pointer"
+                        >
+                          {[75, 90, 100, 110, 125, 150].map((z) => (
+                            <option key={z} value={z}>
+                              {z}%
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronsUpDown className="pointer-events-none h-3.5 w-3.5 -ml-4 text-[var(--aside-text-dim)]" />
+                      </div>
+                    </div>
+
+                    <ListRow
+                      title="Sidebar sections & link previews"
+                      subtitle="Reorder/hide sidebar items, Peek, and Mini Glide"
+                      right={<ChevronRight className="h-4 w-4 text-[var(--aside-text-dim)]" />}
+                      onClick={() => navigate("sidebar_prefs")}
+                    />
+                  </GroupedCard>
+                </div>
+              </>
+            )}
+
+            {/* === ACCOUNT (drill-down) === */}
+            {view === "account" && (
+              <GroupedCard>
+                <div className="p-4 space-y-4">
+                  <Input
+                    label="Operator / Workspace Name"
+                    value={draft.userDisplayName ?? ""}
+                    onChange={(e) =>
+                      setDraft({ ...draft, userDisplayName: e.target.value || null })
+                    }
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button loading={saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveDraft(draft)}>
+                      Save Profile
+                    </Button>
+                    <Button variant="secondary" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={onOpenOnboarding}>
+                      Re-run Onboarding Wizard
+                    </Button>
                   </div>
-                ))
-              )}
-              <Button size="sm" onClick={() => onNavigateTab("routines")}>
-                Open Full 0-Token Routines Manager →
-              </Button>
-            </div>
-          </Card>
-        )}
+                </div>
+              </GroupedCard>
+            )}
 
-        {section === "memories" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-cyan-400" />
-                Memories & Knowledge Sources
-              </span>
-            }
-            subtitle="Local Markdown files (%LOCALAPPDATA%\Glide\memory\) indexed with SQLite FTS5."
-          >
-            <div className="space-y-3 text-xs text-zinc-400">
-              <p>Inspect, edit, search, or delete global and per-domain memories injected into cold exploration and self-healing runs.</p>
-              <Button size="sm" onClick={() => onNavigateTab("routines")}>
-                Open Memory Editor →
-              </Button>
-            </div>
-          </Card>
-        )}
+            {/* === ABOUT (drill-down) === */}
+            {view === "about" && (
+              <GroupedCard>
+                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.3</Badge>} />
+                <ListRow
+                  title="Check for Updates"
+                  subtitle={`Feed: ${draft.updateFeedUrl || "default"}`}
+                  right={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Download className="h-3.5 w-3.5" />}
+                      onClick={async () => {
+                        try {
+                          const res = await tauriBridge.checkForUpdates();
+                          setBanner(
+                            res.updateAvailable
+                              ? `Update available: v${res.latestVersion}`
+                              : `You are up to date (v${res.currentVersion}).`,
+                          );
+                        } catch (err) {
+                          setBanner(err instanceof Error ? err.message : String(err));
+                        }
+                      }}
+                    >
+                      Check now
+                    </Button>
+                  }
+                />
+                <ListRow
+                  title="Updates & Telemetry Settings"
+                  right={<ChevronRight className="h-4 w-4 text-[var(--aside-text-dim)]" />}
+                  onClick={() => navigate("telemetry")}
+                />
+              </GroupedCard>
+            )}
 
-        {section === "context_awareness" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-cyan-400" />
-                Context Awareness
-              </span>
-            }
-            subtitle="Control optional recall of recent browsing and task activity."
-          >
-            <div className="space-y-3 text-xs text-zinc-300">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={asidePrefs.contextAwarenessEnabled}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({
-                      ...asidePrefs,
-                      contextAwarenessEnabled: e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Allow Ask Aside to recall relevant recent tabs, projects, and task context
-              </label>
-              <p className="text-[11px] text-zinc-500">
-                When off, only explicitly attached page context or @mentions are included.
-              </p>
-            </div>
-          </Card>
-        )}
+            {/* === LANGUAGES & OMNIBOX (drill-down) === */}
+            {view === "languages" && (
+              <GroupedCard>
+                <div className="p-4 space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Select
+                      label="Default Search Engine"
+                      value={draft.defaultSearchEngine}
+                      onChange={(e) =>
+                        setDraft({ ...draft, defaultSearchEngine: e.target.value as AppSettings["defaultSearchEngine"] })
+                      }
+                      options={[
+                        { value: "google", label: "Google Search" },
+                        { value: "duckduckgo", label: "DuckDuckGo" },
+                        { value: "brave", label: "Brave Search" },
+                      ]}
+                    />
+                    <Select
+                      label="Omnibox Default Mode"
+                      value={draft.newTabDefaultMode}
+                      onChange={(e) =>
+                        setDraft({ ...draft, newTabDefaultMode: e.target.value as AppSettings["newTabDefaultMode"] })
+                      }
+                      options={[
+                        { value: "ask", label: "Ask (Autonomous AI Task)" },
+                        { value: "search", label: "Search (URL / Web / @history)" },
+                      ]}
+                    />
+                    <Select
+                      label="Clean Up Agent-Opened Tabs"
+                      value={String(draft.autoCleanupTabsMin)}
+                      onChange={(e) => setDraft({ ...draft, autoCleanupTabsMin: Number(e.target.value) })}
+                      options={[
+                        { value: "0", label: "Immediately on completion" },
+                        { value: "15", label: "After 15 minutes" },
+                        { value: "-1", label: "Never" },
+                      ]}
+                    />
+                    <Select
+                      label="Chats: Follow-up Behavior"
+                      value={asidePrefs.followUpMode}
+                      onChange={(e) =>
+                        onUpdateAsidePrefs({ ...asidePrefs, followUpMode: e.target.value as FollowUpMode })
+                      }
+                      options={[
+                        { value: "after_task", label: "After the task (Queue)" },
+                        { value: "right_away", label: "Right away (Steer active run)" },
+                      ]}
+                    />
+                  </div>
+                  <Button loading={saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveDraft(draft)}>
+                    Save Preferences
+                  </Button>
+                </div>
+              </GroupedCard>
+            )}
 
-        {section === "notifications" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Bell className="h-4 w-4 text-amber-400" />
-                Notifications & Alerts
-              </span>
-            }
-            subtitle="Manage chimes and alerts for tasks, approvals, and scheduled routines."
-          >
-            <div className="space-y-3 text-xs text-zinc-300">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.completionSound}
-                  onChange={(e) =>
-                    void saveDraft({ ...draft, completionSound: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Play completion audio chime
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={asidePrefs.notifyOnComplete}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({ ...asidePrefs, notifyOnComplete: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Notify when background tasks complete
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={asidePrefs.notifyOnHitl}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({ ...asidePrefs, notifyOnHitl: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Alert when HITL / Guard Mode approval is required
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={asidePrefs.notifyOnRoutine}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({ ...asidePrefs, notifyOnRoutine: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Notify when scheduled routines finish or fail
-              </label>
-            </div>
-          </Card>
-        )}
+            {/* === KEYBOARD SHORTCUTS === */}
+            {view === "shortcuts" && (
+              <GroupedCard>
+                {Object.entries({
+                  ask_aside: "Ask Aside side panel",
+                  new_task: "New task",
+                  toggle_sidebar: "Toggle sidebar",
+                  split_side_by_side: "Split side by side",
+                  split_stacked: "Split stacked",
+                  copy_url: "Copy current URL",
+                  quick_launcher: "Quick Launcher (Ctrl+K)",
+                  lasso: "Lasso selection overlay",
+                }).map(([key, label], idx) => (
+                  <ListRow
+                    key={key}
+                    first={idx === 0}
+                    title={label}
+                    right={
+                      <input
+                        type="text"
+                        value={asidePrefs.shortcuts[key] ?? DEFAULT_SHORTCUTS[key]}
+                        onChange={(e) =>
+                          onUpdateAsidePrefs({
+                            ...asidePrefs,
+                            shortcuts: { ...asidePrefs.shortcuts, [key]: e.target.value },
+                          })
+                        }
+                        className="w-32 rounded-lg border px-2.5 py-1 text-center font-mono text-[11px]"
+                        style={{
+                          borderColor: "var(--aside-border)",
+                          backgroundColor: "var(--aside-panel)",
+                        }}
+                      />
+                    }
+                  />
+                ))}
+                <div className="border-t p-3 flex justify-end" style={ROW_DIVIDER_STYLE}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onUpdateAsidePrefs({ ...asidePrefs, shortcuts: DEFAULT_SHORTCUTS })}
+                  >
+                    Reset to Defaults
+                  </Button>
+                </div>
+              </GroupedCard>
+            )}
 
-        {section === "lasso" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Scan className="h-4 w-4 text-violet-400" />
-                Lasso & Selection Actions
-              </span>
-            }
-            subtitle="Customize the floating text selection bar and visual Lasso shortcut."
-          >
-            <div className="space-y-4 text-xs text-zinc-300">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={asidePrefs.selectionBarEnabled}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({ ...asidePrefs, selectionBarEnabled: e.target.checked })
+            {/* === SIDEBAR & LINK PREVIEWS === */}
+            {view === "sidebar_prefs" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  {asidePrefs.sidebarOrder.map((secId, idx) => {
+                    const hidden = asidePrefs.hiddenSidebarSections.includes(secId);
+                    return (
+                      <ListRow
+                        key={secId}
+                        first={idx === 0}
+                        title={SIDEBAR_SECTION_LABELS[secId]}
+                        subtitle={hidden ? "Hidden" : "Visible"}
+                        right={
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => moveSidebarSection(secId, -1)}
+                              disabled={idx === 0}
+                              className="rounded p-1 hover:bg-[var(--aside-row-hover)] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveSidebarSection(secId, 1)}
+                              disabled={idx === asidePrefs.sidebarOrder.length - 1}
+                              className="rounded p-1 hover:bg-[var(--aside-row-hover)] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleSidebarSection(secId)}
+                              className="rounded p-1 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+                            >
+                              {hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                        }
+                      />
+                    );
+                  })}
+                </GroupedCard>
+                <GroupedCard>
+                  <ListRow
+                    first
+                    title="Peek link previews"
+                    subtitle="Shift-click any link to preview without leaving the page"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={asidePrefs.peekEnabled}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, peekEnabled: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                  <ListRow
+                    title="Mini Glide compact window"
+                    subtitle="Open external links in a floating compact window"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={asidePrefs.miniAsideEnabled}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, miniAsideEnabled: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                </GroupedCard>
+              </div>
+            )}
+
+            {/* === PLAN & USAGE === */}
+            {view === "plan" && (
+              <GroupedCard>
+                <ListRow first title="Plan" subtitle="Local-first, BYOK, $0 subscription required" right={<Badge tone="emerald">Free / Local-First</Badge>} />
+                <ListRow title="Total Tokens Saved" right={<span className="font-mono font-semibold text-emerald-600">{metrics.totalTokensSaved.toLocaleString()}</span>} />
+                <ListRow title="0-Token Replays" right={<span className="font-mono font-semibold">{metrics.totalZeroTokenRuns}</span>} />
+                <ListRow title="Compiled Routines" right={<span className="font-mono font-semibold">{metrics.totalWorkflows}</span>} />
+                <ListRow title="Isolated Profiles" right={<span className="font-mono font-semibold">{metrics.totalProfiles}</span>} />
+              </GroupedCard>
+            )}
+
+            {/* === DEVICES === */}
+            {view === "devices" && (
+              <GroupedCard>
+                <ListRow
+                  first
+                  title="End-to-End Encrypted Sync"
+                  subtitle="Argon2id + XChaCha20-Poly1305 encrypted sync bundles across PCs"
+                  right={
+                    <Button size="sm" onClick={() => onNavigateTab("vault")}>
+                      Open Sync →
+                    </Button>
                   }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
                 />
-                Show floating action bar when highlighting text
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={asidePrefs.lassoEnabled}
-                  onChange={(e) =>
-                    onUpdateAsidePrefs({ ...asidePrefs, lassoEnabled: e.target.checked })
+              </GroupedCard>
+            )}
+
+            {/* === NOTIFICATIONS === */}
+            {view === "notifications" && (
+              <GroupedCard>
+                <ListRow
+                  first
+                  title="Completion sound chime"
+                  subtitle="Play chime when background tasks finish or need HITL approval"
+                  right={
+                    <input
+                      type="checkbox"
+                      checked={draft.completionSound}
+                      onChange={(e) => void saveDraft({ ...draft, completionSound: e.target.checked })}
+                      className="h-4 w-4"
+                    />
                   }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
                 />
-                Enable Lasso circle/region capture mode
-              </label>
-              <Input
-                label="Lasso Shortcut"
-                value={asidePrefs.lassoShortcut}
-                onChange={(e) =>
-                  onUpdateAsidePrefs({ ...asidePrefs, lassoShortcut: e.target.value })
-                }
-                placeholder="Ctrl+Shift+L"
-              />
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-zinc-400">Selection Bar Actions</div>
+                <ListRow
+                  title="Task completion alerts"
+                  right={
+                    <input
+                      type="checkbox"
+                      checked={asidePrefs.notifyOnComplete}
+                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, notifyOnComplete: e.target.checked })}
+                      className="h-4 w-4"
+                    />
+                  }
+                />
+                <ListRow
+                  title="HITL / Guard approval alerts"
+                  right={
+                    <input
+                      type="checkbox"
+                      checked={asidePrefs.notifyOnHitl}
+                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, notifyOnHitl: e.target.checked })}
+                      className="h-4 w-4"
+                    />
+                  }
+                />
+                <ListRow
+                  title="Routine schedule alerts"
+                  right={
+                    <input
+                      type="checkbox"
+                      checked={asidePrefs.notifyOnRoutine}
+                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, notifyOnRoutine: e.target.checked })}
+                      className="h-4 w-4"
+                    />
+                  }
+                />
+              </GroupedCard>
+            )}
+
+            {/* === PRIVACY === */}
+            {view === "privacy" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  <ListRow
+                    first
+                    title="AdBlock & Tracker Shield"
+                    subtitle="Block third-party ads and trackers across Patchright contexts"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={draft.adblockEnabled}
+                        onChange={(e) => void saveDraft({ ...draft, adblockEnabled: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                  <ListRow
+                    title="Clear Browsing History"
+                    subtitle="Remove local Glide omnibox and page visit history"
+                    right={
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                        onClick={async () => {
+                          await tauriBridge.clearBrowsingHistory();
+                          setBanner("Cleared local browsing history.");
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    }
+                  />
+                </GroupedCard>
+
+                <div className="space-y-2">
+                  <div className="px-1 text-[12px] font-semibold text-[var(--aside-text-muted)]">
+                    Import Bookmarks
+                  </div>
+                  <GroupedCard>
+                    {browsers.length === 0 ? (
+                      <div className="p-4 text-xs text-[var(--aside-text-muted)]">
+                        No Chrome, Edge, or Brave profiles detected on this machine.
+                      </div>
+                    ) : (
+                      browsers.map((b, idx) => (
+                        <ListRow
+                          key={b.id}
+                          first={idx === 0}
+                          title={b.name}
+                          subtitle={`${b.bookmarkCount} bookmarks · ${b.userDataDir}`}
+                          right={
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={async () => {
+                                const res = await tauriBridge.importBrowserBookmarks(b.id);
+                                setBanner(`Imported ${res.bookmarksImported} bookmarks from ${b.name}.`);
+                                onRefreshAll();
+                              }}
+                            >
+                              Import
+                            </Button>
+                          }
+                        />
+                      ))
+                    )}
+                  </GroupedCard>
+                </div>
+              </div>
+            )}
+
+            {/* === MODELS === */}
+            {view === "models" && (
+              <GroupedCard>
+                <div className="p-4 space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Select
+                      label="Default Reasoning Effort"
+                      value={asidePrefs.defaultEffort}
+                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, defaultEffort: e.target.value as EffortMode })}
+                      options={[
+                        { value: "standard", label: "Standard (Fast)" },
+                        { value: "deep", label: "Deep Reasoning" },
+                        { value: "ultrabrowse", label: "Ultrabrowse (Multi-source research)" },
+                      ]}
+                    />
+                    <Select
+                      label="Default Permission Mode"
+                      value={asidePrefs.defaultPermissionMode}
+                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, defaultPermissionMode: e.target.value as PermissionMode })}
+                      options={[
+                        { value: "read_only", label: "Read only" },
+                        { value: "guard", label: "Guard (Ask first)" },
+                        { value: "full_access", label: "Full access" },
+                      ]}
+                    />
+                    <Select
+                      label="Model Tier"
+                      value={draft.defaultModelTier}
+                      onChange={(e) => setDraft({ ...draft, defaultModelTier: e.target.value as AppSettings["defaultModelTier"] })}
+                      options={[
+                        { value: "normal", label: "Normal (Full capability)" },
+                        { value: "instant", label: "Instant (Fast / Summary)" },
+                      ]}
+                    />
+                    <Input
+                      label="Light / Summary Model ID"
+                      value={draft.lightModel ?? ""}
+                      onChange={(e) => setDraft({ ...draft, lightModel: e.target.value || null })}
+                      placeholder="qwen2.5:7b"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button loading={saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveDraft(draft)}>
+                      Save Models
+                    </Button>
+                    <Button variant="secondary" onClick={() => onNavigateTab("vault")}>
+                      Manage BYOK Keys →
+                    </Button>
+                  </div>
+                </div>
+              </GroupedCard>
+            )}
+
+            {/* === CAPABILITIES, SKILLS & MCP === */}
+            {view === "capabilities" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  {BUILTIN_SKILLS.map((sk, idx) => {
+                    const enabled = parsedSkills[sk.key] ?? true;
+                    return (
+                      <ListRow
+                        key={sk.key}
+                        first={idx === 0}
+                        title={sk.label}
+                        subtitle={sk.desc}
+                        right={
+                          <Button
+                            size="sm"
+                            variant={enabled ? "primary" : "secondary"}
+                            onClick={() => toggleSkill(sk.key)}
+                          >
+                            {enabled ? "Enabled" : "Disabled"}
+                          </Button>
+                        }
+                      />
+                    );
+                  })}
+                </GroupedCard>
+
+                <div className="space-y-2">
+                  <div className="px-1 text-[12px] font-semibold text-[var(--aside-text-muted)]">
+                    External MCP Connectors
+                  </div>
+                  <GroupedCard>
+                    <form onSubmit={addMcpConnector} className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
+                      <Input label="Name" value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="Figma" />
+                      <Input label="MCP Endpoint" value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="http://127.0.0.1:3845/mcp" />
+                      <div className="flex items-end">
+                        <Button type="submit" icon={<Plus className="h-3.5 w-3.5" />} className="w-full">
+                          Add
+                        </Button>
+                      </div>
+                    </form>
+                    {parsedConnectors.map((c, idx) => (
+                      <ListRow
+                        key={`${c.name}-${idx}`}
+                        title={c.name}
+                        subtitle={c.url}
+                        right={
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={<Trash2 className="h-3.5 w-3.5 text-rose-500" />}
+                            onClick={() => {
+                              const nextList = parsedConnectors.filter((_, i) => i !== idx);
+                              void saveDraft({ ...draft, mcpConnectorsJson: JSON.stringify(nextList) });
+                            }}
+                          />
+                        }
+                      />
+                    ))}
+                  </GroupedCard>
+                </div>
+              </div>
+            )}
+
+            {/* === MEMORY === */}
+            {view === "memory" && (
+              <GroupedCard>
+                <ListRow
+                  first
+                  title="Local Markdown + SQLite FTS5 Memory"
+                  subtitle="Stored in %LOCALAPPDATA%\Glide\memory\ and injected into exploration & self-healing"
+                  right={<Button size="sm" onClick={() => onNavigateTab("routines")}>Open Editor →</Button>}
+                />
+              </GroupedCard>
+            )}
+
+            {/* === PERMISSIONS & SANDBOX === */}
+            {view === "permissions" && (
+              <GroupedCard>
+                <form onSubmit={addSandboxDir} className="flex gap-2 p-4">
+                  <input
+                    type="text"
+                    value={sandboxDirInput}
+                    onChange={(e) => setSandboxDirInput(e.target.value)}
+                    placeholder="C:\Users\You\Documents\GlideExports"
+                    className="flex-1 rounded-lg border px-3 py-2 text-xs"
+                    style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}
+                  />
+                  <Button type="submit" icon={<FolderPlus className="h-3.5 w-3.5" />}>
+                    Allow Folder
+                  </Button>
+                </form>
+                {draft.sandboxAllowedDirs.map((dir) => (
+                  <ListRow
+                    key={dir}
+                    title={dir}
+                    right={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<Trash2 className="h-3.5 w-3.5 text-rose-500" />}
+                        onClick={() =>
+                          void saveDraft({
+                            ...draft,
+                            sandboxAllowedDirs: draft.sandboxAllowedDirs.filter((d) => d !== dir),
+                          })
+                        }
+                      />
+                    }
+                  />
+                ))}
+              </GroupedCard>
+            )}
+
+            {/* === DEVELOPERS === */}
+            {view === "developers" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  <div className="p-4 font-mono text-[11px] space-y-1 text-[var(--aside-text-muted)]">
+                    <div>glide.exe exec &quot;Extract top 5 HN posts&quot; --profile default --guard</div>
+                    <div>glide.exe repl --profile default</div>
+                    <div>glide.exe mcp</div>
+                  </div>
+                </GroupedCard>
+                <GroupedCard>
+                  {agents.length === 0 ? (
+                    <div className="p-4 text-xs text-[var(--aside-text-muted)]">
+                      No local coding agent directories detected (~/.claude, ~/.codex, ~/.cursor).
+                    </div>
+                  ) : (
+                    agents.map((a, idx) => (
+                      <ListRow
+                        key={a.id}
+                        first={idx === 0}
+                        title={a.name}
+                        subtitle={a.configDir}
+                        right={
+                          a.installed ? (
+                            <Badge tone="emerald">Skill Installed</Badge>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={async () => {
+                                const updated = await tauriBridge.installAgentIntegration(a.id);
+                                setAgents((prev) => prev.map((x) => (x.id === a.id ? updated : x)));
+                                setBanner(`Installed glide-browser skill into ${a.name}.`);
+                              }}
+                            >
+                              Install Skill
+                            </Button>
+                          )
+                        }
+                      />
+                    ))
+                  )}
+                </GroupedCard>
+              </div>
+            )}
+
+            {/* === ASIDE VAULT === */}
+            {view === "vault_opts" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  <ListRow
+                    first
+                    title="Blind DPAPI Autofill"
+                    subtitle="Inject credentials directly into DOM without exposing secrets to AI"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={draft.autofillEnabled}
+                        onChange={(e) => void saveDraft({ ...draft, autofillEnabled: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                  <ListRow
+                    title="Auto-submit login forms"
+                    subtitle="Skipped automatically in Guard Mode"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={draft.autoSubmitAfterAutofill}
+                        onChange={(e) => void saveDraft({ ...draft, autoSubmitAfterAutofill: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                  <ListRow
+                    title="Disable autofill in Incognito"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={draft.turnOffAutofillIncognito}
+                        onChange={(e) => void saveDraft({ ...draft, turnOffAutofillIncognito: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                </GroupedCard>
+
+                <GroupedCard>
+                  <form onSubmit={addExcludedDomain} className="flex gap-2 p-4">
+                    <input
+                      type="text"
+                      value={excludedDomainInput}
+                      onChange={(e) => setExcludedDomainInput(e.target.value)}
+                      placeholder="Exclude domain (e.g. bank.example.com)"
+                      className="flex-1 rounded-lg border px-3 py-1.5 text-xs"
+                      style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}
+                    />
+                    <Button size="sm" type="submit">Exclude</Button>
+                  </form>
+                  {draft.excludedDomains.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 px-4 pb-3">
+                      {draft.excludedDomains.map((dom) => (
+                        <Badge key={dom} tone="amber">
+                          {dom}
+                          <button
+                            type="button"
+                            className="ml-1 cursor-pointer"
+                            onClick={() =>
+                              void saveDraft({
+                                ...draft,
+                                excludedDomains: draft.excludedDomains.filter((d) => d !== dom),
+                              })
+                            }
+                          >
+                            ×
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2 border-t p-4" style={ROW_DIVIDER_STYLE}>
+                    <Button size="sm" variant="secondary" icon={<KeyRound className="h-3.5 w-3.5" />} onClick={() => void handleDownloadRecovery()}>
+                      {draft.hasRecoveryKey ? "Regenerate Recovery Key" : "Generate Recovery Key"}
+                    </Button>
+                    <Button size="sm" variant="secondary" icon={<Download className="h-3.5 w-3.5" />} onClick={() => void handleExportVaultJson()}>
+                      Export JSON
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      icon={<Trash2 className="h-3.5 w-3.5" />}
+                      onClick={async () => {
+                        await tauriBridge.clearVaultData();
+                        onRefreshAll();
+                        setBanner("Cleared all stored vault credentials.");
+                      }}
+                    >
+                      Clear Vault
+                    </Button>
+                  </div>
+                </GroupedCard>
+              </div>
+            )}
+
+            {/* === CONTEXT AWARENESS === */}
+            {view === "context_awareness" && (
+              <GroupedCard>
+                <ListRow
+                  first
+                  title="Recall recent activity"
+                  subtitle="Let Ask Aside use relevant open tabs, projects, and task context"
+                  right={
+                    <input
+                      type="checkbox"
+                      checked={asidePrefs.contextAwarenessEnabled}
+                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, contextAwarenessEnabled: e.target.checked })}
+                      className="h-4 w-4"
+                    />
+                  }
+                />
+              </GroupedCard>
+            )}
+
+            {/* === ROUTINES === */}
+            {view === "routines" && (
+              <GroupedCard>
+                {workflows.slice(0, 5).map((wf, idx) => (
+                  <ListRow
+                    key={wf.id}
+                    first={idx === 0}
+                    title={wf.name}
+                    subtitle={wf.cronSchedule ?? "Manual / Trigger"}
+                    right={<Badge tone={wf.enabled ? "emerald" : "neutral"}>{wf.enabled ? "Enabled" : "Paused"}</Badge>}
+                  />
+                ))}
+                <div className="p-4">
+                  <Button size="sm" onClick={() => onNavigateTab("routines")}>
+                    Open 0-Token Routines Manager →
+                  </Button>
+                </div>
+              </GroupedCard>
+            )}
+
+            {/* === CHANNELS === */}
+            {view === "channels" && (
+              <GroupedCard>
+                <ListRow
+                  first
+                  title="Telegram, Slack, Discord & IMAP OTP"
+                  subtitle="Configure remote triggers, interactive HITL buttons, and local MCP server"
+                  right={<Button size="sm" onClick={() => onNavigateTab("vault")}>Configure →</Button>}
+                />
+              </GroupedCard>
+            )}
+
+            {/* === PROJECTS === */}
+            {view === "projects" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  <form onSubmit={handleCreateProject} className="space-y-3 p-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <Input label="Project Name" value={projName} onChange={(e) => setProjName(e.target.value)} placeholder="Stripe Billing Ops" required />
+                      <Input label="Start URL" value={projUrl} onChange={(e) => setProjUrl(e.target.value)} placeholder="https://dashboard.stripe.com" />
+                      <Input label="Folder Path" value={projFolder} onChange={(e) => setProjFolder(e.target.value)} placeholder="C:\Reports" />
+                    </div>
+                    <Textarea label="Standing Instructions" rows={2} value={projNotes} onChange={(e) => setProjNotes(e.target.value)} />
+                    <Button type="submit" size="sm" icon={<Plus className="h-3.5 w-3.5" />}>
+                      Add Project
+                    </Button>
+                  </form>
+                </GroupedCard>
+
+                <DataTable
+                  caption="Glide projects"
+                  columns={projectColumns}
+                  rows={projects}
+                  rowKey={(p) => p.id}
+                  emptyMessage="No projects created yet."
+                />
+
+                {projects.length > 0 && (
+                  <GroupedCard>
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-3 border-b" style={ROW_DIVIDER_STYLE}>
+                      <select
+                        value={selectedProjectId || projects[0].id}
+                        onChange={(e) => setSelectedProjectId(e.target.value)}
+                        className="rounded-lg border px-2.5 py-1 text-xs"
+                        style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}
+                      >
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-1">
+                        {(["tasks", "routines", "personalize"] as const).map((t) => (
+                          <Button key={t} size="sm" variant={projectTab === t ? "primary" : "ghost"} onClick={() => setProjectTab(t)}>
+                            {t === "tasks" ? "Tasks" : t === "routines" ? "Routines" : "Personalize"}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="p-4 text-xs">
+                      {(() => {
+                        const prj = projects.find((x) => x.id === (selectedProjectId || projects[0].id)) ?? projects[0];
+                        if (projectTab === "tasks") {
+                          const prjTasks = tasks.filter((t) => t.projectId === prj.id);
+                          return prjTasks.length === 0 ? (
+                            <p className="text-[var(--aside-text-muted)]">No tasks assigned to {prj.name}.</p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {prjTasks.map((t) => (
+                                <div key={t.id} className="flex items-center justify-between">
+                                  <span>{t.title}</span>
+                                  <Badge tone={t.status === "completed" ? "emerald" : t.status === "running" ? "cyan" : "neutral"}>{t.status}</Badge>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+                        if (projectTab === "routines") {
+                          return <p className="text-[var(--aside-text-muted)]">{workflows.length} routine(s) available in this workspace.</p>;
+                        }
+                        return (
+                          <div className="space-y-1 text-[var(--aside-text-muted)]">
+                            <div><strong className="text-[var(--aside-text)]">Folder:</strong> {prj.folderPath ?? "Not set"}</div>
+                            <div><strong className="text-[var(--aside-text)]">URL:</strong> {prj.startUrl ?? "Not set"}</div>
+                            <div><strong className="text-[var(--aside-text)]">Instructions:</strong> {prj.notes ?? "None"}</div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </GroupedCard>
+                )}
+              </div>
+            )}
+
+            {/* === LASSO & SELECTION === */}
+            {view === "lasso" && (
+              <div className="space-y-4">
+                <GroupedCard>
+                  <ListRow
+                    first
+                    title="Floating selection action bar"
+                    subtitle="Show quick actions when highlighting text"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={asidePrefs.selectionBarEnabled}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, selectionBarEnabled: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                  <ListRow
+                    title="Lasso region capture mode"
+                    right={
+                      <input
+                        type="checkbox"
+                        checked={asidePrefs.lassoEnabled}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, lassoEnabled: e.target.checked })}
+                        className="h-4 w-4"
+                      />
+                    }
+                  />
+                  <ListRow
+                    title="Lasso Shortcut"
+                    right={
+                      <input
+                        type="text"
+                        value={asidePrefs.lassoShortcut}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, lassoShortcut: e.target.value })}
+                        className="w-28 rounded-lg border px-2 py-1 text-center font-mono text-[11px]"
+                        style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}
+                      />
+                    }
+                  />
+                </GroupedCard>
                 <div className="flex flex-wrap gap-2">
                   {["Summarize", "Translate", "Ask Aside", "Copy"].map((act) => {
                     const active = asidePrefs.selectionActions.includes(act);
@@ -964,10 +1729,7 @@ export function SettingsPage({
                           const next = active
                             ? asidePrefs.selectionActions.filter((a) => a !== act)
                             : [...asidePrefs.selectionActions, act];
-                          onUpdateAsidePrefs({
-                            ...asidePrefs,
-                            selectionActions: next.length > 0 ? next : ["Ask Aside"],
-                          });
+                          onUpdateAsidePrefs({ ...asidePrefs, selectionActions: next.length > 0 ? next : ["Ask Aside"] });
                         }}
                       >
                         {act}
@@ -976,741 +1738,64 @@ export function SettingsPage({
                   })}
                 </div>
               </div>
-            </div>
-          </Card>
-        )}
+            )}
 
-        {section === "devices" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Laptop className="h-4 w-4 text-emerald-400" />
-                Devices & End-to-End Encrypted Sync
-              </span>
-            }
-            subtitle="Export or import Argon2id + XChaCha20-Poly1305 encrypted sync bundles across devices."
-          >
-            <div className="space-y-3 text-xs text-zinc-400">
-              <p>Sync profiles, routines, DPAPI vault logins, and memories safely with a zero-knowledge passphrase.</p>
-              <Button size="sm" onClick={() => onNavigateTab("vault")}>
-                Open E2EE Sync in Vault & Triggers →
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {section === "shortcuts" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Keyboard className="h-4 w-4 text-cyan-400" />
-                Keyboard Shortcuts
-              </span>
-            }
-            subtitle="Default and customized shortcuts across the browser shell."
-          >
-            <div className="space-y-2 text-xs">
-              {Object.entries({
-                ask_aside: "Ask Aside side panel",
-                new_task: "New task",
-                toggle_sidebar: "Toggle sidebar",
-                split_side_by_side: "Split side by side",
-                split_stacked: "Split stacked",
-                copy_url: "Copy current URL",
-                quick_launcher: "Quick Launcher (Ctrl+K)",
-                lasso: "Lasso selection overlay",
-              }).map(([key, label]) => (
-                <div
-                  key={key}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2"
-                >
-                  <span className="text-zinc-200">{label}</span>
-                  <input
-                    type="text"
-                    value={asidePrefs.shortcuts[key] ?? DEFAULT_SHORTCUTS[key]}
-                    onChange={(e) =>
-                      onUpdateAsidePrefs({
-                        ...asidePrefs,
-                        shortcuts: { ...asidePrefs.shortcuts, [key]: e.target.value },
-                      })
-                    }
-                    className="w-36 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-center font-mono text-[11px] text-cyan-300"
-                  />
-                </div>
-              ))}
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => onUpdateAsidePrefs({ ...asidePrefs, shortcuts: DEFAULT_SHORTCUTS })}
-              >
-                Reset to Defaults
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {section === "telemetry" && (
-          <Card
-            title="In-App Updater, Opt-In Telemetry, Geography & Demography"
-            subtitle="Off by default. Zero IPs, zero prompts, and zero credentials ever leave your PC."
-          >
-            <div className="space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-                <div>
-                  <div className="font-semibold text-zinc-100">
-                    Glide Desktop Updater (Current: v0.2.2)
+            {/* === UPDATES & TELEMETRY === */}
+            {view === "telemetry" && (
+              <GroupedCard>
+                <div className="p-4 space-y-4 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.telemetryEnabled}
+                      onChange={(e) => setDraft({ ...draft, telemetryEnabled: e.target.checked })}
+                      className="h-4 w-4"
+                    />
+                    Enable anonymous opt-in install heartbeat (off by default)
+                  </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input label="Region Code" value={draft.userRegion ?? ""} onChange={(e) => setDraft({ ...draft, userRegion: e.target.value.toUpperCase() || null })} placeholder="US, IN, DE..." />
+                    <Select
+                      label="Role / Persona"
+                      value={draft.userRoleSegment ?? ""}
+                      onChange={(e) => setDraft({ ...draft, userRoleSegment: e.target.value || null })}
+                      options={[
+                        { value: "", label: "Unspecified" },
+                        { value: "Solo Builder", label: "Solo Builder" },
+                        { value: "Engineering", label: "Engineering" },
+                        { value: "Operations", label: "Operations" },
+                        { value: "Sales & Growth", label: "Sales & Growth" },
+                      ]}
+                    />
+                    <Input label="Telemetry Endpoint" value={draft.telemetryEndpoint} onChange={(e) => setDraft({ ...draft, telemetryEndpoint: e.target.value })} />
+                    <Input label="Update Feed URL" value={draft.updateFeedUrl} onChange={(e) => setDraft({ ...draft, updateFeedUrl: e.target.value })} />
                   </div>
-                  <div className="text-[11px] text-zinc-400">
-                    Checks {draft.updateFeedUrl || "update feed"} for newer Windows releases.
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Download className="h-3.5 w-3.5" />}
-                  onClick={async () => {
-                    try {
-                      const res = await tauriBridge.checkForUpdates();
-                      setBanner(
-                        res.updateAvailable
-                          ? `Update available: v${res.latestVersion} (${res.releaseNotes})`
-                          : `You are on the latest version (v${res.currentVersion}).`,
-                      );
-                    } catch (err) {
-                      setBanner(err instanceof Error ? err.message : String(err));
-                    }
-                  }}
-                >
-                  Check for Updates
-                </Button>
-              </div>
-
-              <label className="flex items-center gap-2 text-zinc-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.telemetryEnabled}
-                  onChange={(e) =>
-                    setDraft({ ...draft, telemetryEnabled: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Enable anonymous opt-in install heartbeat (DAU/MAU, version, coarse geography & demography)
-              </label>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Input
-                  label="Country / Region Code (Optional Coarse Geo)"
-                  value={draft.userRegion ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, userRegion: e.target.value.toUpperCase() || null })
-                  }
-                  placeholder="US, IN, DE, GB..."
-                />
-                <Select
-                  label="Role / Persona (Demography)"
-                  value={draft.userRoleSegment ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, userRoleSegment: e.target.value || null })
-                  }
-                  options={[
-                    { value: "", label: "Unspecified" },
-                    { value: "Solo Builder", label: "Solo Builder" },
-                    { value: "Engineering", label: "Engineering" },
-                    { value: "Operations", label: "Operations" },
-                    { value: "Sales & Growth", label: "Sales & Growth" },
-                    { value: "Hiring & HR", label: "Hiring & HR" },
-                    { value: "Research", label: "Research" },
-                  ]}
-                />
-                <Select
-                  label="Team Size (Demography)"
-                  value={draft.teamSizeBucket ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, teamSizeBucket: e.target.value || null })
-                  }
-                  options={[
-                    { value: "", label: "Unspecified" },
-                    { value: "Solo", label: "Solo (1)" },
-                    { value: "2-10", label: "2-10 people" },
-                    { value: "11-50", label: "11-50 people" },
-                    { value: "50+", label: "50+ people" },
-                  ]}
-                />
-                <Select
-                  label="Primary Use Case (Demography)"
-                  value={draft.primaryUseCase ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, primaryUseCase: e.target.value || null })
-                  }
-                  options={[
-                    { value: "", label: "Unspecified" },
-                    { value: "0-Token Extraction", label: "0-Token Extraction" },
-                    { value: "Authenticated Portals", label: "Authenticated Portals" },
-                    { value: "QA & CI", label: "QA & CI" },
-                    { value: "Lead Generation", label: "Lead Generation" },
-                    { value: "Personal Assistant", label: "Personal Assistant" },
-                  ]}
-                />
-                <Input
-                  label="Fleet Telemetry Endpoint"
-                  value={draft.telemetryEndpoint}
-                  onChange={(e) =>
-                    setDraft({ ...draft, telemetryEndpoint: e.target.value })
-                  }
-                  placeholder="https://glide.zelmu.com"
-                />
-                <Input
-                  label="Update Feed URL"
-                  value={draft.updateFeedUrl}
-                  onChange={(e) =>
-                    setDraft({ ...draft, updateFeedUrl: e.target.value })
-                  }
-                  placeholder="https://glide.zelmu.com/update/latest.json"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  loading={saving}
-                  icon={<Save className="h-3.5 w-3.5" />}
-                  onClick={() => void saveDraft(draft)}
-                >
-                  Save Updater & Telemetry Config
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={async () => {
-                    try {
-                      await saveDraft(draft);
-                      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-                      const sent = await tauriBridge.sendTelemetryPing(
-                        tz,
-                        navigator.language || "en-US",
-                      );
-                      setBanner(
-                        sent
-                          ? "Anonymous fleet heartbeat sent cleanly."
-                          : "Telemetry is disabled — enable checkbox above to send.",
-                      );
-                    } catch (err) {
-                      setBanner(err instanceof Error ? err.message : String(err));
-                    }
-                  }}
-                >
-                  Send Test Ping
-                </Button>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {section === "privacy" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Globe className="h-4 w-4 text-emerald-400" />
-                Privacy Shield, History & Browser Import
-              </span>
-            }
-          >
-            <div className="space-y-4">
-              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.adblockEnabled}
-                  onChange={(e) =>
-                    void saveDraft({ ...draft, adblockEnabled: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Block third-party ads and trackers across all Patchright contexts (AdBlock)
-              </label>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon={<Trash2 className="h-3.5 w-3.5" />}
-                  onClick={async () => {
-                    await tauriBridge.clearBrowsingHistory();
-                    setBanner("Cleared local Glide browsing & omnibox history.");
-                  }}
-                >
-                  Clear Browsing History
-                </Button>
-              </div>
-
-              <div className="border-t border-zinc-800 pt-4 space-y-2.5">
-                <div className="text-xs font-semibold text-zinc-200">
-                  Import Bookmarks from Local Browsers
-                </div>
-                {browsers.length === 0 ? (
-                  <p className="text-xs text-zinc-500">
-                    No Chrome, Edge, or Brave user data folders detected on this machine.
-                  </p>
-                ) : (
-                  browsers.map((b) => (
-                    <div
-                      key={b.id}
-                      className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 text-xs"
-                    >
-                      <div>
-                        <div className="font-semibold text-zinc-100">{b.name}</div>
-                        <div className="text-[11px] text-zinc-400">
-                          {b.bookmarkCount} bookmarks · {b.userDataDir}
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={async () => {
-                          const res = await tauriBridge.importBrowserBookmarks(b.id);
-                          setBanner(`Imported ${res.bookmarksImported} bookmarks from ${b.name}.`);
-                          onRefreshAll();
-                        }}
-                      >
-                        Import
-                      </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {section === "capabilities" && (
-          <div className="space-y-5">
-            <Card
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <Blocks className="h-4 w-4 text-cyan-400" />
-                  Built-In Agent Capabilities & Skills
-                </span>
-              }
-            >
-              <div className="space-y-2.5">
-                {BUILTIN_SKILLS.map((sk) => {
-                  const enabled = parsedSkills[sk.key] ?? true;
-                  return (
-                    <div
-                      key={sk.key}
-                      className="flex items-center justify-between gap-4 rounded-lg border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5"
-                    >
-                      <div>
-                        <div className="text-xs font-semibold text-zinc-100">{sk.label}</div>
-                        <div className="text-[11px] text-zinc-400">{sk.desc}</div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={enabled ? "primary" : "secondary"}
-                        onClick={() => toggleSkill(sk.key)}
-                      >
-                        {enabled ? "Enabled" : "Disabled"}
-                      </Button>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-
-            <Card
-              title="External MCP Connectors"
-              subtitle="Register external MCP servers (Figma, Linear, Notion, etc.) for agent orchestration."
-            >
-              <form onSubmit={addMcpConnector} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Input
-                  label="Connector Name"
-                  value={mcpName}
-                  onChange={(e) => setMcpName(e.target.value)}
-                  placeholder="Figma"
-                />
-                <Input
-                  label="MCP Endpoint / Command"
-                  value={mcpUrl}
-                  onChange={(e) => setMcpUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:3845/mcp"
-                />
-                <div className="flex items-end">
-                  <Button type="submit" icon={<Plus className="h-3.5 w-3.5" />} className="w-full">
-                    Add Connector
-                  </Button>
-                </div>
-              </form>
-              {parsedConnectors.length > 0 && (
-                <div className="mt-3 space-y-1.5">
-                  {parsedConnectors.map((c, idx) => (
-                    <div
-                      key={`${c.name}-${idx}`}
-                      className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
-                    >
-                      <div>
-                        <span className="font-semibold text-zinc-100">{c.name}</span>{" "}
-                        <span className="font-mono text-[11px] text-zinc-400">{c.url}</span>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<Trash2 className="h-3.5 w-3.5 text-rose-400" />}
-                        onClick={() => {
-                          const nextList = parsedConnectors.filter((_, i) => i !== idx);
-                          void saveDraft({
-                            ...draft,
-                            mcpConnectorsJson: JSON.stringify(nextList),
-                          });
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </div>
-        )}
-
-        {section === "sandbox" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <Shield className="h-4 w-4 text-violet-400" />
-                Workspace Sandbox & File Permissions
-              </span>
-            }
-            subtitle="Restrict local filesystem directories accessible to Glide skills and compiled routines."
-          >
-            <div className="space-y-4">
-              <form onSubmit={addSandboxDir} className="flex gap-2">
-                <input
-                  type="text"
-                  value={sandboxDirInput}
-                  onChange={(e) => setSandboxDirInput(e.target.value)}
-                  placeholder="C:\Users\Three\Documents\GlideExports"
-                  className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                />
-                <Button type="submit" icon={<FolderPlus className="h-3.5 w-3.5" />}>
-                  Allow Folder
-                </Button>
-              </form>
-
-              <div className="space-y-1.5">
-                {draft.sandboxAllowedDirs.map((dir) => (
-                  <div
-                    key={dir}
-                    className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 font-mono text-xs text-zinc-200"
-                  >
-                    <span>{dir}</span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button loading={saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveDraft(draft)}>
+                      Save Config
+                    </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
-                      icon={<Trash2 className="h-3.5 w-3.5 text-rose-400" />}
-                      onClick={() =>
-                        void saveDraft({
-                          ...draft,
-                          sandboxAllowedDirs: draft.sandboxAllowedDirs.filter((d) => d !== dir),
-                        })
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {section === "vault_opts" && (
-          <Card
-            title={
-              <span className="inline-flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-emerald-400" />
-                DPAPI Vault Autofill, Recovery & Exclusions
-              </span>
-            }
-          >
-            <div className="space-y-4 text-xs">
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-zinc-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={draft.autofillEnabled}
-                    onChange={(e) =>
-                      void saveDraft({ ...draft, autofillEnabled: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                  />
-                  Enable Blind DPAPI Autofill (// AUTOFILL:&lt;domain&gt;)
-                </label>
-                <label className="flex items-center gap-2 text-zinc-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={draft.autoSubmitAfterAutofill}
-                    onChange={(e) =>
-                      void saveDraft({
-                        ...draft,
-                        autoSubmitAfterAutofill: e.target.checked,
-                      })
-                    }
-                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                  />
-                  Auto-submit login form after autofill (skipped in Guard Mode)
-                </label>
-                <label className="flex items-center gap-2 text-zinc-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={draft.turnOffAutofillIncognito}
-                    onChange={(e) =>
-                      void saveDraft({
-                        ...draft,
-                        turnOffAutofillIncognito: e.target.checked,
-                      })
-                    }
-                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                  />
-                  Turn off autofill in Incognito windows
-                </label>
-              </div>
-
-              <div className="border-t border-zinc-800 pt-4 space-y-2">
-                <div className="font-semibold text-zinc-200">Excluded Domains</div>
-                <form onSubmit={addExcludedDomain} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={excludedDomainInput}
-                    onChange={(e) => setExcludedDomainInput(e.target.value)}
-                    placeholder="bank.example.com"
-                    className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
-                  />
-                  <Button size="sm" type="submit">
-                    Exclude Domain
-                  </Button>
-                </form>
-                <div className="flex flex-wrap gap-1.5">
-                  {draft.excludedDomains.map((dom) => (
-                    <Badge key={dom} tone="amber">
-                      {dom}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${dom}`}
-                        className="ml-1 text-zinc-400 hover:text-zinc-100 cursor-pointer"
-                        onClick={() =>
-                          void saveDraft({
-                            ...draft,
-                            excludedDomains: draft.excludedDomains.filter((d) => d !== dom),
-                          })
+                      variant="secondary"
+                      onClick={async () => {
+                        try {
+                          await saveDraft(draft);
+                          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+                          const sent = await tauriBridge.sendTelemetryPing(tz, navigator.language || "en-US");
+                          setBanner(sent ? "Anonymous heartbeat sent." : "Telemetry is disabled.");
+                        } catch (err) {
+                          setBanner(err instanceof Error ? err.message : String(err));
                         }
-                      >
-                        ×
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-4">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<KeyRound className="h-3.5 w-3.5" />}
-                  onClick={() => void handleDownloadRecovery()}
-                >
-                  {draft.hasRecoveryKey
-                    ? "Regenerate 12-Word Recovery Key (.txt)"
-                    : "Generate 12-Word Recovery Key (.txt)"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Download className="h-3.5 w-3.5" />}
-                  onClick={() => void handleExportVaultJson()}
-                >
-                  Export Credentials JSON
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon={<Trash2 className="h-3.5 w-3.5" />}
-                  onClick={async () => {
-                    await tauriBridge.clearVaultData();
-                    onRefreshAll();
-                    setBanner("Cleared all stored vault credentials.");
-                  }}
-                >
-                  Clear Vault Data
-                </Button>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {section === "projects" && (
-          <Card
-            title="Projects & Scoped Contexts"
-            subtitle="Group target URLs, local folders, and instructions so Ask mode scopes execution automatically."
-          >
-            <div className="space-y-4">
-              <form onSubmit={handleCreateProject} className="space-y-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Input
-                    label="Project Name"
-                    value={projName}
-                    onChange={(e) => setProjName(e.target.value)}
-                    placeholder="e.g. Stripe Billing Ops"
-                    required
-                  />
-                  <Input
-                    label="Default Start URL"
-                    value={projUrl}
-                    onChange={(e) => setProjUrl(e.target.value)}
-                    placeholder="https://dashboard.stripe.com"
-                  />
-                  <Input
-                    label="Local Folder Path (Optional)"
-                    value={projFolder}
-                    onChange={(e) => setProjFolder(e.target.value)}
-                    placeholder="C:\Users\Three\Documents\Reports"
-                  />
-                </div>
-                <Textarea
-                  label="Project Context Notes (Optional)"
-                  rows={2}
-                  value={projNotes}
-                  onChange={(e) => setProjNotes(e.target.value)}
-                  placeholder="Default extraction schema or workflow hints..."
-                />
-                <Button type="submit" icon={<Plus className="h-3.5 w-3.5" />}>
-                  Add Project
-                </Button>
-              </form>
-
-              <DataTable
-                caption="Glide projects"
-                columns={projectColumns}
-                rows={projects}
-                rowKey={(p) => p.id}
-                emptyMessage="No projects created yet."
-              />
-
-              {projects.length > 0 && (
-                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <select
-                      aria-label="Inspect project"
-                      value={selectedProjectId || projects[0].id}
-                      onChange={(e) => setSelectedProjectId(e.target.value)}
-                      className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
+                      }}
                     >
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex items-center gap-1">
-                      {(["tasks", "routines", "personalize"] as const).map((t) => (
-                        <Button
-                          key={t}
-                          size="sm"
-                          variant={projectTab === t ? "primary" : "ghost"}
-                          onClick={() => setProjectTab(t)}
-                        >
-                          {t === "tasks" ? "Tasks" : t === "routines" ? "Routines" : "Personalize"}
-                        </Button>
-                      ))}
-                    </div>
+                      Send Test Ping
+                    </Button>
                   </div>
-
-                  {(() => {
-                    const prj = projects.find((x) => x.id === (selectedProjectId || projects[0].id)) ?? projects[0];
-                    if (projectTab === "tasks") {
-                      const prjTasks = tasks.filter((t) => t.projectId === prj.id);
-                      return prjTasks.length === 0 ? (
-                        <p className="text-zinc-500">No tasks assigned to {prj.name} yet.</p>
-                      ) : (
-                        <div className="space-y-1.5">
-                          {prjTasks.map((t) => (
-                            <div key={t.id} className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-1.5">
-                              <span className="text-zinc-200">{t.title}</span>
-                              <Badge tone={t.status === "completed" ? "emerald" : t.status === "running" ? "cyan" : "neutral"}>{t.status}</Badge>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    }
-                    if (projectTab === "routines") {
-                      return (
-                        <div className="space-y-2">
-                          <p className="text-zinc-400">
-                            {workflows.length} total routine(s) available for this workspace.
-                          </p>
-                          <Button size="sm" variant="secondary" onClick={() => onNavigateTab("routines")}>
-                            Manage Routines →
-                          </Button>
-                        </div>
-                      );
-                    }
-                    return (
-                      <div className="space-y-1.5 text-zinc-400">
-                        <div><strong className="text-zinc-200">Folder:</strong> {prj.folderPath ?? "Not set"}</div>
-                        <div><strong className="text-zinc-200">Start URL:</strong> {prj.startUrl ?? "Not set"}</div>
-                        <div><strong className="text-zinc-200">Standing Instructions:</strong> {prj.notes ?? "None added"}</div>
-                      </div>
-                    );
-                  })()}
                 </div>
-              )}
-            </div>
-          </Card>
-        )}
-
-        {section === "developers" && (
-          <Card
-            title="Local Coding Agent Integrations & CLI"
-            subtitle="Discover Claude Code, Codex CLI, Cursor, Hermes, and Grok Build and install the glide-browser skill."
-          >
-            <div className="space-y-4 text-xs">
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-cyan-200 space-y-1">
-                <div>glide.exe exec &quot;Extract top 5 HN posts&quot; --profile default --guard</div>
-                <div>glide.exe repl --profile default</div>
-                <div>glide.exe mcp</div>
-              </div>
-
-              <div className="space-y-2">
-                {agents.length === 0 ? (
-                  <div className="text-zinc-500">
-                    No local coding agent directories detected (~/.claude, ~/.codex, ~/.cursor).
-                  </div>
-                ) : (
-                  agents.map((a) => (
-                    <div
-                      key={a.id}
-                      className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5"
-                    >
-                      <div>
-                        <div className="font-semibold text-zinc-100">{a.name}</div>
-                        <div className="font-mono text-[10px] text-zinc-500">{a.configDir}</div>
-                      </div>
-                      {a.installed ? (
-                        <Badge tone="emerald">Skill Installed</Badge>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={async () => {
-                            const updated = await tauriBridge.installAgentIntegration(a.id);
-                            setAgents((prev) => prev.map((x) => (x.id === a.id ? updated : x)));
-                            setBanner(`Installed glide-browser skill into ${a.name}.`);
-                          }}
-                        >
-                          Install Skill
-                        </Button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </Card>
-        )}
+              </GroupedCard>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpCircle,
   ExternalLink,
+  PanelLeft,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -9,6 +10,7 @@ import { Sidebar, type NavTab } from "@/components/layout/Sidebar";
 import { BrowserNav } from "@/components/layout/BrowserNav";
 import { TabBar, type Tab } from "@/components/layout/TabBar";
 import { TaskSidebar } from "@/components/layout/TaskSidebar";
+import { WebView } from "@/components/layout/WebView";
 import {
   AskAsidePanel,
   type AskAsideSendOptions,
@@ -90,6 +92,35 @@ const EMPTY_METRICS: GlideMetrics = {
   totalProfiles: 0,
 };
 
+const DEFAULT_APP_SETTINGS: AppSettings = {
+  onboardingCompleted: true,
+  userDisplayName: null,
+  defaultSearchEngine: "google",
+  newTabDefaultMode: "ask",
+  adblockEnabled: true,
+  completionSound: true,
+  autoCleanupTabsMin: 15,
+  autofillEnabled: true,
+  autoSubmitAfterAutofill: false,
+  turnOffAutofillIncognito: true,
+  excludedDomains: [],
+  skillsJson: "{}",
+  mcpConnectorsJson: "[]",
+  sandboxAllowedDirs: [],
+  defaultModelTier: "normal",
+  lightProvider: "ollama",
+  lightModel: "qwen2.5:7b",
+  lassoPresetsJson: "[]",
+  hasRecoveryKey: false,
+  telemetryEnabled: false,
+  telemetryEndpoint: "https://glide.zelmu.com",
+  updateFeedUrl: "https://glide.zelmu.com/update/latest.json",
+  userRegion: null,
+  userRoleSegment: null,
+  teamSizeBucket: null,
+  primaryUseCase: null,
+};
+
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("console");
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
@@ -131,11 +162,22 @@ export function App() {
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem("glide_theme_mode");
-      return saved === "light" || saved === "dark" ? saved : "dark";
+      return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
     } catch {
-      return "dark";
+      return "system";
     }
   });
+  const [zoomLevel, setZoomLevelState] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("glide_zoom_level"));
+      return saved >= 75 && saved <= 150 ? saved : 100;
+    } catch {
+      return 100;
+    }
+  });
+  const [prevNonSettingsTab, setPrevNonSettingsTab] = useState<NavTab>("console");
+  const [navHistory, setNavHistory] = useState<NavTab[]>(["console"]);
+  const [navHistIdx, setNavHistIdx] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showNewTab, setShowNewTab] = useState(false);
   const [askAsideOpen, setAskAsideOpen] = useState(false);
@@ -191,6 +233,15 @@ export function App() {
     setThemeModeState(m);
     try {
       localStorage.setItem("glide_theme_mode", m);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setZoomLevel = useCallback((z: number) => {
+    setZoomLevelState(z);
+    try {
+      localStorage.setItem("glide_zoom_level", String(z));
     } catch {
       // Ignore storage errors
     }
@@ -361,6 +412,23 @@ export function App() {
 
   const activeTabObj = useMemo(() => tabs.find((t) => t.id === activeTabId), [tabs, activeTabId]);
   const activeTaskObj = useMemo(() => tasks.find((t) => t.id === activeTaskId) ?? null, [tasks, activeTaskId]);
+
+  // True when the active browser tab is a real web page (http/https) that
+  // should be rendered inside the embedded web view instead of a dashboard.
+  const isWebTab = useMemo(
+    () => splitMode === "none" && !!activeTabObj && /^https?:\/\//i.test(activeTabObj.url),
+    [splitMode, activeTabObj?.url],
+  );
+
+  // Keep the omnibox in sync with the currently active web page so the
+  // address bar shows the real URL, like a normal browser.
+  useEffect(() => {
+    if (showNewTab || !activeTabObj) return;
+    if (/^https?:\/\//i.test(activeTabObj.url)) {
+      setPageQuery(activeTabObj.url);
+      setPageMode("search");
+    }
+  }, [activeTabObj?.url, showNewTab]);
 
   const copyCurrentUrl = useCallback(() => {
     const url = activeTabObj?.url || `glide://${activeTab}`;
@@ -722,7 +790,55 @@ export function App() {
 
   const handleSelectNavTab = (tab: NavTab) => {
     setShowNewTab(false);
+    if (tab !== "settings") {
+      setPrevNonSettingsTab(tab);
+    }
     setActiveTab(tab);
+    setNavHistory((prev) => {
+      const trimmed = prev.slice(0, navHistIdx + 1);
+      if (trimmed[trimmed.length - 1] === tab) return trimmed;
+      return [...trimmed, tab];
+    });
+    setNavHistIdx((idx) => (navHistory[idx] === tab ? idx : idx + 1));
+    if (tab === "settings") {
+      setTabs((prev) => {
+        if (prev.some((t) => t.url === "glide://settings")) {
+          setActiveTabId("tab-settings");
+          return prev;
+        }
+        setActiveTabId("tab-settings");
+        return [
+          ...prev,
+          { id: "tab-settings", title: "Settings - You and Glide", url: "glide://settings", active: true },
+        ];
+      });
+    }
+  };
+
+  const handleCloseSettings = () => {
+    setTabs((prev) => prev.filter((t) => t.url !== "glide://settings"));
+    const fallback = prevNonSettingsTab || "console";
+    setActiveTab(fallback);
+    setActiveTabId((cur) => (cur === "tab-settings" ? (tabs[0]?.id ?? "tab-1") : cur));
+  };
+
+  const canGoBack = navHistIdx > 0;
+  const canGoForward = navHistIdx < navHistory.length - 1;
+
+  const handleNavBack = () => {
+    if (!canGoBack) return;
+    const nextIdx = navHistIdx - 1;
+    setNavHistIdx(nextIdx);
+    setShowNewTab(false);
+    setActiveTab(navHistory[nextIdx]);
+  };
+
+  const handleNavForward = () => {
+    if (!canGoForward) return;
+    const nextIdx = navHistIdx + 1;
+    setNavHistIdx(nextIdx);
+    setShowNewTab(false);
+    setActiveTab(navHistory[nextIdx]);
   };
 
   const NAV_SHORTCUTS: Array<{ id: NavTab; label: string }> = [
@@ -773,47 +889,42 @@ export function App() {
         />
       );
     }
-    if (tab === "settings" && appSettings) {
+    if (tab === "settings") {
       return (
         <SettingsPage
-          appSettings={appSettings}
+          appSettings={appSettings ?? DEFAULT_APP_SETTINGS}
           projects={projects}
           workflows={workflows}
           tasks={tasks}
+          metrics={metrics}
           asidePrefs={asidePrefs}
           onUpdateAsidePrefs={updateAsidePrefs}
           onNavigateTab={handleSelectNavTab}
           layoutMode={layoutMode}
           themeMode={themeMode}
+          zoomLevel={zoomLevel}
           setLayoutMode={setLayoutMode}
           setThemeMode={setThemeMode}
+          setZoomLevel={setZoomLevel}
           onSettingsSaved={setAppSettings}
           onRefreshAll={() => void refreshAll()}
           onOpenOnboarding={() => setOnboardingOpen(true)}
+          onClose={handleCloseSettings}
         />
       );
     }
     return null;
   };
 
+  const isSettingsModal = !showNewTab && activeTab === "settings";
+
   return (
     <div
-      className="flex h-screen w-screen flex-col overflow-hidden text-zinc-100"
+      className="flex h-screen w-screen flex-col overflow-hidden"
+      style={{ backgroundColor: "var(--aside-bg)", color: "var(--aside-text)" }}
       data-theme={themeMode === "system" ? (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : themeMode}
     >
-      {/* Browser navigation area (top) */}
-      <BrowserNav
-        query={pageQuery}
-        setQuery={setPageQuery}
-        mode={pageMode}
-        setMode={setPageMode}
-        onNavigate={handlePageNavigate}
-        onBack={() => {}}
-        onForward={() => {}}
-        onRefresh={() => void refreshAll()}
-      />
-
-      {/* San Francisco layout: horizontal tab bar across the top */}
+      {/* San Francisco layout: horizontal tab strip at very top (matches Aside screenshot) */}
       {layoutMode === "san-francisco" && (
         <TabBar
           tabs={tabs}
@@ -829,19 +940,32 @@ export function App() {
           onExpandActivity={() => setActivityModalOpen(true)}
           onFocusRun={() => {
             setShowNewTab(false);
-            setActiveTab("console");
+            handleSelectNavTab("console");
           }}
+          onOpenSettings={() => handleSelectNavTab("settings")}
           onSelectTab={(id) => {
             setActiveTabId(id);
             const selected = tabs.find((t) => t.id === id);
-            setShowNewTab(selected?.url === "about:newtab");
+            if (selected?.url === "glide://settings") {
+              setShowNewTab(false);
+              setActiveTab("settings");
+            } else if (selected?.url === "about:newtab") {
+              setShowNewTab(true);
+            } else {
+              setShowNewTab(false);
+              if (activeTab === "settings") setActiveTab(prevNonSettingsTab);
+            }
           }}
           onCloseTab={(id) => {
+            const closing = tabs.find((t) => t.id === id);
             setTabs((prev) => {
               const next = prev.filter((t) => t.id !== id);
               if (activeTabId === id && next.length > 0) {
                 setActiveTabId(next[0].id);
                 setShowNewTab(next[0].url === "about:newtab");
+                if (closing?.url === "glide://settings") {
+                  setActiveTab(prevNonSettingsTab);
+                }
               }
               return next;
             });
@@ -861,9 +985,42 @@ export function App() {
         />
       )}
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left sidebar (San Francisco): Glide workspace navigation + engine status */}
-        {sidebarOpen && layoutMode === "san-francisco" && (
+      {/* Browser navigation toolbar directly beneath tab strip (matches Aside screenshot) */}
+      <BrowserNav
+        query={pageQuery}
+        setQuery={setPageQuery}
+        mode={pageMode}
+        setMode={setPageMode}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        onNavigate={handlePageNavigate}
+        onBack={handleNavBack}
+        onForward={handleNavForward}
+        onRefresh={() => void refreshAll()}
+        onOpenVault={() => handleSelectNavTab("vault")}
+        onToggleAskAside={() => setAskAsideOpen((o) => !o)}
+      />
+
+      <div className="relative flex flex-1 overflow-hidden">
+        {/* Subtle floating sidebar toggle button on top-left of canvas (matches Aside screenshot) */}
+        {!isSettingsModal && !sidebarOpen && (
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            title="Show sidebar (Ctrl+S)"
+            aria-label="Show sidebar"
+            className="absolute left-3 top-3 z-30 flex h-7 w-7 items-center justify-center rounded-lg border text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
+            style={{
+              backgroundColor: "var(--aside-surface)",
+              borderColor: "var(--aside-border)",
+            }}
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        {/* Left sidebar (San Francisco): hidden on clean floating Settings sheet so it matches screenshot E2E */}
+        {!isSettingsModal && sidebarOpen && layoutMode === "san-francisco" && (
           <Sidebar
             activeTab={activeTab}
             onSelectTab={handleSelectNavTab}
@@ -884,7 +1041,7 @@ export function App() {
         )}
 
         {/* New York layout: vertical tabs + tasks sidebar on left */}
-        {sidebarOpen && layoutMode === "new-york" && (
+        {!isSettingsModal && sidebarOpen && layoutMode === "new-york" && (
           <TaskSidebar
             tasks={tasks}
             projects={projects}
@@ -979,16 +1136,27 @@ export function App() {
               selectedText: window.getSelection()?.toString().trim() ?? "",
             });
           }}
-          className={`flex-1 overflow-hidden bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.08),_transparent_55%)] ${
+          style={{ backgroundColor: "var(--aside-bg)", zoom: zoomLevel !== 100 ? zoomLevel / 100 : undefined }}
+          className={`flex-1 overflow-hidden ${
             splitMode === "side-by-side"
               ? "flex flex-row"
               : splitMode === "stacked"
                 ? "flex flex-col"
-                : "overflow-y-auto p-6"
+                : isWebTab || isSettingsModal
+                  ? "flex flex-col overflow-y-auto"
+                  : "overflow-y-auto p-6"
           }`}
         >
           <div
-            className={splitMode === "none" ? "mx-auto max-w-7xl" : "overflow-y-auto p-5"}
+            className={
+              isWebTab
+                ? "flex-1 min-h-0 bg-zinc-950"
+                : isSettingsModal
+                  ? "flex-1 flex items-center justify-center"
+                  : splitMode === "none"
+                    ? "mx-auto max-w-7xl"
+                    : "overflow-y-auto p-5"
+            }
             style={
               splitMode === "side-by-side"
                 ? { width: `${splitRatio}%` }
@@ -1024,80 +1192,90 @@ export function App() {
                 />
               </div>
             )}
-          {updateInfo?.updateAvailable && !updateDismissed && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-xs text-cyan-100 backdrop-blur-sm">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <ArrowUpCircle className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
-                <div className="min-w-0">
-                  <div className="font-semibold">
-                    Glide v{updateInfo.latestVersion} Available (Current: v{updateInfo.currentVersion})
+            {!isWebTab && (
+              <>
+                {updateInfo?.updateAvailable && !updateDismissed && (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-xs text-cyan-100 backdrop-blur-sm">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <ArrowUpCircle className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="font-semibold">
+                          Glide v{updateInfo.latestVersion} Available (Current: v{updateInfo.currentVersion})
+                        </div>
+                        <div className="truncate text-[11px] text-cyan-200/80">
+                          {updateInfo.releaseNotes}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        icon={<ExternalLink className="h-3.5 w-3.5" />}
+                        onClick={() =>
+                          void tauriBridge.openUrlInBrowser(
+                            profiles[0]?.id ?? "default",
+                            updateInfo.downloadUrl,
+                            false,
+                          )
+                        }
+                      >
+                        Download Update
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setUpdateDismissed(true)}
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
                   </div>
-                  <div className="truncate text-[11px] text-cyan-200/80">
-                    {updateInfo.releaseNotes}
+                )}
+                {handoffs.length > 0 && (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 backdrop-blur-sm">
+                    <div className="min-w-0">
+                      <div className="font-semibold">
+                        Cloud→Local Handoff Pending ({handoffs[0].reason})
+                      </div>
+                      <div className="truncate font-mono text-[11px] text-amber-200/80">
+                        {handoffs[0].currentUrl} · {handoffs[0].prompt}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        icon={<ExternalLink className="h-3.5 w-3.5" />}
+                        onClick={async () => {
+                          const id = handoffs[0].id;
+                          setHandoffs((prev) => prev.filter((h) => h.id !== id));
+                          await tauriBridge.resumeHandoff(id);
+                        }}
+                      >
+                        Resume Locally
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          const id = handoffs[0].id;
+                          setHandoffs((prev) => prev.filter((h) => h.id !== id));
+                          await tauriBridge.dismissHandoff(id);
+                        }}
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  icon={<ExternalLink className="h-3.5 w-3.5" />}
-                  onClick={() =>
-                    void tauriBridge.openUrlInBrowser(
-                      profiles[0]?.id ?? "default",
-                      updateInfo.downloadUrl,
-                      false,
-                    )
-                  }
-                >
-                  Download Update
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setUpdateDismissed(true)}
-                >
-                  Dismiss
-                </Button>
-              </div>
-            </div>
-          )}
-          {handoffs.length > 0 && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 backdrop-blur-sm">
-              <div className="min-w-0">
-                <div className="font-semibold">
-                  Cloud→Local Handoff Pending ({handoffs[0].reason})
-                </div>
-                <div className="truncate font-mono text-[11px] text-amber-200/80">
-                  {handoffs[0].currentUrl} · {handoffs[0].prompt}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  icon={<ExternalLink className="h-3.5 w-3.5" />}
-                  onClick={async () => {
-                    const id = handoffs[0].id;
-                    setHandoffs((prev) => prev.filter((h) => h.id !== id));
-                    await tauriBridge.resumeHandoff(id);
-                  }}
-                >
-                  Resume Locally
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    const id = handoffs[0].id;
-                    setHandoffs((prev) => prev.filter((h) => h.id !== id));
-                    await tauriBridge.dismissHandoff(id);
-                  }}
-                >
-                  Dismiss
-                </Button>
-              </div>
-            </div>
-          )}
-          {!showNewTab && renderPage(activeTab)}
+                )}
+                {!showNewTab && (
+                  isWebTab ? (
+                    <WebView src={activeTabObj!.url} />
+                  ) : (
+                    renderPage(activeTab)
+                  )
+                )}
+              </>
+            )}
           </div>
 
           {splitMode !== "none" && (

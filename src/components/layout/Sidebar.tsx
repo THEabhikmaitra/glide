@@ -54,7 +54,14 @@ export function Sidebar({
   onOpenFeedback,
 }: SidebarProps) {
   return (
-    <aside className="glass-panel flex w-64 shrink-0 flex-col border-r-0">
+    <aside
+      className="flex w-60 shrink-0 flex-col border-r"
+      style={{
+        backgroundColor: "var(--aside-sidebar-bg)",
+        borderColor: "var(--aside-border)",
+        color: "var(--aside-text)",
+      }}
+    >
       <div className="flex items-center justify-between gap-2 border-b border-zinc-800/40 px-5 py-4">
         <div className="flex items-center gap-3">
           <GlideLogo className="h-9 w-9 shrink-0" />
@@ -148,7 +155,7 @@ export function Sidebar({
         </div>
 
         <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-zinc-500">
-          <span className="font-mono">v0.2.2</span>
+          <span className="font-mono">v0.2.3</span>
           <div className="flex items-center gap-1.5">
             {updateAvailableVersion && onSelectUpdate && (
               <button

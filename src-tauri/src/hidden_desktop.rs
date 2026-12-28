@@ -185,11 +185,15 @@ mod win_desktop {
 pub use win_desktop::{spawn_on_hidden_desktop, HiddenProcessIo};
 
 #[cfg(not(target_os = "windows"))]
-pub struct HiddenProcessIo;
+pub struct HiddenProcessIo {
+    pub stdin_write: std::fs::File,
+    pub stdout_read: std::fs::File,
+    pub stderr_read: std::fs::File,
+}
 
 #[cfg(not(target_os = "windows"))]
 pub fn spawn_on_hidden_desktop(
-    _program: &Path,
+    _program: &std::path::Path,
     _args: &[String],
 ) -> Result<HiddenProcessIo, String> {
     Err("Win32 CreateDesktopW hidden desktop isolation is only available on Windows".to_string())
