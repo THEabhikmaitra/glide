@@ -48,6 +48,7 @@ import {
   SIDEBAR_SECTION_LABELS,
   type AsidePrefs,
   type EffortMode,
+  type EngineMode,
   type FollowUpMode,
   type PermissionMode,
   type SidebarSectionId,
@@ -842,7 +843,7 @@ export function SettingsPage({
             {/* === ABOUT (drill-down) === */}
             {view === "about" && (
               <GroupedCard>
-                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.8</Badge>} />
+                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.9</Badge>} />
                 <ListRow
                   title="Check for Updates"
                   subtitle={`Feed: ${draft.updateFeedUrl || "default"}`}
@@ -1208,55 +1209,117 @@ export function SettingsPage({
 
             {/* === MODELS === */}
             {view === "models" && (
-              <GroupedCard>
-                <div className="p-4 space-y-4">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Select
-                      label="Default Reasoning Effort"
-                      value={asidePrefs.defaultEffort}
-                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, defaultEffort: e.target.value as EffortMode })}
-                      options={[
-                        { value: "standard", label: "Standard (Fast)" },
-                        { value: "deep", label: "Deep Reasoning" },
-                        { value: "ultrabrowse", label: "Ultrabrowse (Multi-source research)" },
-                      ]}
-                    />
-                    <Select
-                      label="Default Permission Mode"
-                      value={asidePrefs.defaultPermissionMode}
-                      onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, defaultPermissionMode: e.target.value as PermissionMode })}
-                      options={[
-                        { value: "read_only", label: "Read only" },
-                        { value: "guard", label: "Guard (Ask first)" },
-                        { value: "full_access", label: "Full access" },
-                      ]}
-                    />
-                    <Select
-                      label="Model Tier"
-                      value={draft.defaultModelTier}
-                      onChange={(e) => setDraft({ ...draft, defaultModelTier: e.target.value as AppSettings["defaultModelTier"] })}
-                      options={[
-                        { value: "normal", label: "Normal (Full capability)" },
-                        { value: "instant", label: "Instant (Fast / Summary)" },
-                      ]}
-                    />
-                    <Input
-                      label="Light / Summary Model ID"
-                      value={draft.lightModel ?? ""}
-                      onChange={(e) => setDraft({ ...draft, lightModel: e.target.value || null })}
-                      placeholder="qwen2.5:7b"
-                    />
+              <div className="space-y-4">
+                <GroupedCard>
+                  <div className="p-4 space-y-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Select
+                        label="Default Reasoning Effort"
+                        value={asidePrefs.defaultEffort}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, defaultEffort: e.target.value as EffortMode })}
+                        options={[
+                          { value: "standard", label: "Standard (Fast)" },
+                          { value: "deep", label: "Deep Reasoning" },
+                          { value: "ultrabrowse", label: "Ultrabrowse (Multi-source research)" },
+                        ]}
+                      />
+                      <Select
+                        label="Default Permission Mode"
+                        value={asidePrefs.defaultPermissionMode}
+                        onChange={(e) => onUpdateAsidePrefs({ ...asidePrefs, defaultPermissionMode: e.target.value as PermissionMode })}
+                        options={[
+                          { value: "read_only", label: "Read only" },
+                          { value: "guard", label: "Guard (Ask first)" },
+                          { value: "full_access", label: "Full access" },
+                        ]}
+                      />
+                      <Select
+                        label="Model Tier"
+                        value={draft.defaultModelTier}
+                        onChange={(e) => setDraft({ ...draft, defaultModelTier: e.target.value as AppSettings["defaultModelTier"] })}
+                        options={[
+                          { value: "normal", label: "Normal (Full capability)" },
+                          { value: "instant", label: "Instant (Fast / Summary)" },
+                        ]}
+                      />
+                      <Input
+                        label="Light / Summary Model ID"
+                        value={draft.lightModel ?? ""}
+                        onChange={(e) => setDraft({ ...draft, lightModel: e.target.value || null })}
+                        placeholder="qwen2.5:7b"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button loading={saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveDraft(draft)}>
+                        Save Models
+                      </Button>
+                      <Button variant="secondary" onClick={() => onNavigateTab("vault")}>
+                        Manage BYOK Keys →
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button loading={saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void saveDraft(draft)}>
-                      Save Models
-                    </Button>
-                    <Button variant="secondary" onClick={() => onNavigateTab("vault")}>
-                      Manage BYOK Keys →
-                    </Button>
+                </GroupedCard>
+
+                <div className="space-y-2">
+                  <div className="px-1 text-[12px] font-semibold text-[var(--aside-text-muted)]">
+                    Browser Automation Engine
                   </div>
+                  <GroupedCard>
+                    <div className="p-4 space-y-4">
+                      <Select
+                        label="Engine Mode"
+                        value={asidePrefs.engineMode}
+                        onChange={(e) =>
+                          onUpdateAsidePrefs({
+                            ...asidePrefs,
+                            engineMode: e.target.value as EngineMode,
+                          })
+                        }
+                        options={[
+                          {
+                            value: "chromium_cft",
+                            label: "Chrome for Testing + Patchright (Default — Full GPU / 0-Token Replay)",
+                          },
+                          {
+                            value: "abp",
+                            label: "Agent Browser Protocol / ABP (Opt-In — Frozen DOM Exploration)",
+                          },
+                        ]}
+                      />
+                      {asidePrefs.engineMode === "abp" && (
+                        <div className="space-y-3 rounded-xl border p-3.5" style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}>
+                          <Input
+                            label="ABP Server Endpoint"
+                            value={asidePrefs.abpEndpoint}
+                            onChange={(e) =>
+                              onUpdateAsidePrefs({
+                                ...asidePrefs,
+                                abpEndpoint: e.target.value,
+                              })
+                            }
+                            placeholder="http://127.0.0.1:9229"
+                            hint="Freezes JS & rendering after each step for deterministic cold LLM exploration."
+                          />
+                          <label className="flex items-center gap-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={asidePrefs.abpFallbackToPatchright}
+                              onChange={(e) =>
+                                onUpdateAsidePrefs({
+                                  ...asidePrefs,
+                                  abpFallbackToPatchright: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4"
+                            />
+                            Auto-fallback to Chrome for Testing + Patchright if ABP is offline
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  </GroupedCard>
                 </div>
-              </GroupedCard>
+              </div>
             )}
 
             {/* === CAPABILITIES, SKILLS & MCP === */}

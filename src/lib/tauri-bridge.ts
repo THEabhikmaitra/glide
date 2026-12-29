@@ -22,6 +22,7 @@ export interface EngineStatus {
   ready: boolean;
   source:
     | "cloakbrowser"
+    | "chrome_for_testing"
     | "chromium"
     | "brave"
     | "system_edge"
@@ -29,6 +30,9 @@ export interface EngineStatus {
     | "missing";
   executablePath: string | null;
   engineDir: string;
+  version?: string | null;
+  abpAvailable?: boolean;
+  abpEndpoint?: string | null;
 }
 
 export interface EngineProgressEvent {

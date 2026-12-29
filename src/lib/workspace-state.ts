@@ -4,6 +4,7 @@ export type SplitMode = "none" | "side-by-side" | "stacked";
 export type FollowUpMode = "after_task" | "right_away";
 export type PermissionMode = "read_only" | "guard" | "full_access";
 export type EffortMode = "standard" | "deep" | "ultrabrowse";
+export type EngineMode = "chromium_cft" | "abp";
 
 export type SidebarSectionId =
   | "new_task"
@@ -43,6 +44,9 @@ export interface AsidePrefs {
   followUpMode: FollowUpMode;
   defaultEffort: EffortMode;
   defaultPermissionMode: PermissionMode;
+  engineMode: EngineMode;
+  abpEndpoint: string;
+  abpFallbackToPatchright: boolean;
   contextAwarenessEnabled: boolean;
   notifyOnComplete: boolean;
   notifyOnHitl: boolean;
@@ -91,6 +95,9 @@ export const DEFAULT_ASIDE_PREFS: AsidePrefs = {
   followUpMode: "after_task",
   defaultEffort: "standard",
   defaultPermissionMode: "guard",
+  engineMode: "chromium_cft",
+  abpEndpoint: "http://127.0.0.1:9229",
+  abpFallbackToPatchright: true,
   contextAwarenessEnabled: true,
   notifyOnComplete: true,
   notifyOnHitl: true,

@@ -6,6 +6,28 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
+const CFT_FEED_URL: &str =
+    "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
+
+fn cft_platform_key() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "win64"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "mac-arm64"
+    }
+    #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+    {
+        "mac-x64"
+    }
+    #[cfg(target_os = "linux")]
+    {
+        "linux64"
+    }
+}
+
 fn default_chromium_url() -> &'static str {
     #[cfg(target_os = "windows")]
     {
@@ -25,6 +47,30 @@ fn default_chromium_url() -> &'static str {
     }
 }
 
+pub fn parse_cft_download_url(json_body: &str, platform: &str) -> Option<(String, String)> {
+    let val: serde_json::Value = serde_json::from_str(json_body).ok()?;
+    let stable = val.get("channels")?.get("Stable")?;
+    let version = stable.get("version")?.as_str()?.to_string();
+    let downloads = stable.get("downloads")?.get("chrome")?.as_array()?;
+    for entry in downloads {
+        if entry.get("platform").and_then(|p| p.as_str()) == Some(platform) {
+            if let Some(url) = entry.get("url").and_then(|u| u.as_str()) {
+                return Some((version, url.to_string()));
+            }
+        }
+    }
+    None
+}
+
+async fn resolve_cft_stable_url(client: &reqwest::Client) -> Option<(String, String)> {
+    let resp = client.get(CFT_FEED_URL).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let body = resp.text().await.ok()?;
+    parse_cft_download_url(&body, cft_platform_key())
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
@@ -32,6 +78,9 @@ pub struct EngineStatus {
     pub source: String,
     pub executable_path: Option<String>,
     pub engine_dir: String,
+    pub version: Option<String>,
+    pub abp_available: bool,
+    pub abp_endpoint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,8 +234,31 @@ fn find_system_browser() -> Option<(String, PathBuf)> {
     None
 }
 
+fn detect_abp() -> (bool, Option<String>) {
+    let endpoint = std::env::var("GLIDE_ABP_ENDPOINT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let abp_names: &[&str] = if cfg!(target_os = "windows") {
+        &["abp.exe", "agent-browser-protocol.exe"]
+    } else {
+        &["abp", "agent-browser-protocol"]
+    };
+    let has_bin = find_exe_recursive(&engine_dir().join("abp"), abp_names, 0).is_some();
+    (has_bin || endpoint.is_some(), endpoint)
+}
+
+fn read_cft_version(dir: &Path) -> Option<String> {
+    std::fs::read_to_string(dir.join("cft-version.txt"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 pub fn get_engine_status() -> EngineStatus {
     let dir = engine_dir();
+    let (abp_available, abp_endpoint) = detect_abp();
+    let cft_version = read_cft_version(&dir);
     let cloak_names: &[&str] = if cfg!(target_os = "windows") {
         &["cloakbrowser.exe"]
     } else {
@@ -204,14 +276,25 @@ pub fn get_engine_status() -> EngineStatus {
             source: "cloakbrowser".to_string(),
             executable_path: Some(exe.to_string_lossy().to_string()),
             engine_dir: dir.to_string_lossy().to_string(),
+            version: None,
+            abp_available,
+            abp_endpoint,
         };
     }
     if let Some(exe) = find_exe_recursive(&dir, chrome_names, 0) {
+        let source = if cft_version.is_some() {
+            "chrome_for_testing"
+        } else {
+            "chromium"
+        };
         return EngineStatus {
             ready: true,
-            source: "chromium".to_string(),
+            source: source.to_string(),
             executable_path: Some(exe.to_string_lossy().to_string()),
             engine_dir: dir.to_string_lossy().to_string(),
+            version: cft_version,
+            abp_available,
+            abp_endpoint,
         };
     }
     if let Some((source, exe)) = find_system_browser() {
@@ -220,6 +303,9 @@ pub fn get_engine_status() -> EngineStatus {
             source,
             executable_path: Some(exe.to_string_lossy().to_string()),
             engine_dir: dir.to_string_lossy().to_string(),
+            version: None,
+            abp_available,
+            abp_endpoint,
         };
     }
     EngineStatus {
@@ -227,6 +313,9 @@ pub fn get_engine_status() -> EngineStatus {
         source: "missing".to_string(),
         executable_path: None,
         engine_dir: dir.to_string_lossy().to_string(),
+        version: None,
+        abp_available,
+        abp_endpoint,
     }
 }
 
@@ -242,26 +331,42 @@ pub async fn ensure_engine(
         .map_err(|e| format!("Failed creating engine directory {}: {e}", dir.display()))?;
 
     let existing = get_engine_status();
-    if existing.ready && (existing.source == "cloakbrowser" || existing.source == "chromium") {
+    if existing.ready
+        && (existing.source == "cloakbrowser"
+            || existing.source == "chrome_for_testing"
+            || existing.source == "chromium")
+    {
         emit_progress(
             app,
             "ready",
             100,
-            "Bundled CloakBrowser/Chromium engine ready.",
+            &match &existing.version {
+                Some(v) => format!("Chrome for Testing {v} ready."),
+                None => "Bundled CloakBrowser/Chromium engine ready.".to_string(),
+            },
         );
         return Ok(existing);
     }
 
-    let download_url = std::env::var("GLIDE_ENGINE_URL")
+    let (download_url, resolved_cft_version) = match std::env::var("GLIDE_ENGINE_URL")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| default_chromium_url().to_string());
+    {
+        Some(custom) => (custom, None),
+        None => match resolve_cft_stable_url(client).await {
+            Some((ver, url)) => (url, Some(ver)),
+            None => (default_chromium_url().to_string(), None),
+        },
+    };
 
     emit_progress(
         app,
         "downloading",
         5,
-        &format!("Downloading {} Chromium engine...", std::env::consts::OS),
+        &match &resolved_cft_version {
+            Some(v) => format!("Downloading Chrome for Testing {v} ({})...", std::env::consts::OS),
+            None => format!("Downloading {} Chromium engine...", std::env::consts::OS),
+        },
     );
 
     let archive_path = dir.join("engine.zip");
@@ -312,6 +417,9 @@ pub async fn ensure_engine(
                 return Err(err);
             }
 
+            if let Some(ver) = &resolved_cft_version {
+                let _ = std::fs::write(dir.join("cft-version.txt"), ver);
+            }
             let status = get_engine_status();
             emit_progress(app, "ready", 100, "Browser engine installed and verified.");
             Ok(status)
@@ -391,4 +499,36 @@ async fn download_archive(
     file.flush()
         .map_err(|e| format!("Failed flushing archive file: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_cft_download_url;
+
+    #[test]
+    fn parses_chrome_for_testing_stable_feed() {
+        let sample = r#"{
+            "channels": {
+                "Stable": {
+                    "version": "135.0.7049.42",
+                    "downloads": {
+                        "chrome": [
+                            { "platform": "linux64", "url": "https://example.com/linux64.zip" },
+                            { "platform": "mac-arm64", "url": "https://example.com/mac-arm64.zip" },
+                            { "platform": "win64", "url": "https://example.com/win64.zip" }
+                        ]
+                    }
+                }
+            }
+        }"#;
+        assert_eq!(
+            parse_cft_download_url(sample, "win64"),
+            Some(("135.0.7049.42".to_string(), "https://example.com/win64.zip".to_string()))
+        );
+        assert_eq!(
+            parse_cft_download_url(sample, "mac-arm64"),
+            Some(("135.0.7049.42".to_string(), "https://example.com/mac-arm64.zip".to_string()))
+        );
+        assert_eq!(parse_cft_download_url(sample, "missing"), None);
+    }
 }

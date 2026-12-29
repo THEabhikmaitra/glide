@@ -101,10 +101,8 @@ export function LiveConsolePage({
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [openAiCompatibleModels, setOpenAiCompatibleModels] = useState<string[]>([]);
   const [discoveringOpenAiModels, setDiscoveringOpenAiModels] = useState(false);
-  const [startUrl, setStartUrl] = useState("https://news.ycombinator.com");
-  const [prompt, setPrompt] = useState(
-    "Extract the top 5 front-page story titles and URLs into a clean JSON list.",
-  );
+  const [startUrl, setStartUrl] = useState("");
+  const [prompt, setPrompt] = useState("");
   const [workflowName, setWorkflowName] = useState("");
   const [safetyMode, setSafetyMode] = useState<SafetyMode>("autonomous");
   const [saveAsRoutine, setSaveAsRoutine] = useState(true);
@@ -113,25 +111,13 @@ export function LiveConsolePage({
   const [lastResult, setLastResult] = useState<TaskRunResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [summaryProvider, setSummaryProvider] = useState<LlmProvider>(
-    (appSettings?.lightProvider as LlmProvider | undefined) ?? "ollama",
-  );
-  const [summaryModel, setSummaryModel] = useState<string>(
-    appSettings?.lightModel ?? "qwen2.5:7b",
-  );
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
 
   useEffect(() => {
     if (appSettings?.newTabDefaultMode) {
       setOmniboxMode(appSettings.newTabDefaultMode);
     }
-    if (appSettings?.lightProvider) {
-      setSummaryProvider(appSettings.lightProvider as LlmProvider);
-    }
-    if (appSettings?.lightModel) {
-      setSummaryModel(appSettings.lightModel);
-    }
-  }, [appSettings?.newTabDefaultMode, appSettings?.lightProvider, appSettings?.lightModel]);
+  }, [appSettings?.newTabDefaultMode]);
 
   useEffect(() => {
     void tauriBridge.listMemories().then(setMemories).catch(() => {});
@@ -584,11 +570,14 @@ export function LiveConsolePage({
         <Card
           className="xl:col-span-2"
           title="Launch Autonomous 0-Human Bot"
-          subtitle="Non-blocking multi-bot execution: launch multiple profiles concurrently via ariaSnapshot() + XHR/GraphQL capture."
+          subtitle="Launch browser profiles to complete tasks independently. Each bot extracts page data via ariaSnapshot() and can replay as a 0-token routine."
         >
-          <form onSubmit={handleRun} className="space-y-4">
+          <form onSubmit={handleRun} className="space-y-5">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-2">1 · Browser & LLM</div>
+
             <Select
               label="Browser Profile"
+              hint="Which browser profile to use. Headless runs without a visible window."
               value={profileId}
               onChange={(e) => setProfileId(e.target.value)}
               options={
@@ -604,6 +593,7 @@ export function LiveConsolePage({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Select
                 label="LLM Provider"
+                hint="The AI model that decides browser actions."
                 value={provider}
                 onChange={(e) => setProvider(e.target.value as LlmProvider)}
                 options={[
@@ -661,7 +651,7 @@ export function LiveConsolePage({
               provider !== "lmstudio" &&
               !byokKeys.some((k) => k.provider === provider) && (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-                  <span>No DPAPI key saved for &apos;{provider}&apos;.</span>
+                  <span>No API key saved for {provider}. Add one in Settings → API Keys.</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -676,66 +666,24 @@ export function LiveConsolePage({
                 </div>
               )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5">
-              <Select
-                label="Summary / Replay Model"
-                value={summaryProvider}
-                onChange={(e) => {
-                  const sp = e.target.value as LlmProvider;
-                  const sm = PROVIDER_DEFAULTS[sp];
-                  setSummaryProvider(sp);
-                  setSummaryModel(sm);
-                  if (appSettings) {
-                    void tauriBridge.saveAppSettings({
-                      ...appSettings,
-                      lightProvider: sp,
-                      lightModel: sm,
-                    });
-                  }
-                }}
-                options={[
-                  { value: "ollama", label: "Ollama (Fast/Free)" },
-                  { value: "openai", label: "OpenAI gpt-4o-mini" },
-                  { value: "gemini", label: "Gemini 2.5 Flash" },
-                  { value: "anthropic", label: "Claude Haiku/Sonnet" },
-                  { value: "groq", label: "Groq" },
-                  { value: "mistral", label: "Mistral" },
-                  { value: "perplexity", label: "Perplexity" },
-                  { value: "xai", label: "xAI" },
-                  { value: "together", label: "Together AI" },
-                ]}
-              />
-              <Input
-                label="Summary Model ID"
-                value={summaryModel}
-                onChange={(e) => setSummaryModel(e.target.value)}
-                onBlur={() => {
-                  if (appSettings) {
-                    void tauriBridge.saveAppSettings({
-                      ...appSettings,
-                      lightProvider: summaryProvider,
-                      lightModel: summaryModel.trim() || PROVIDER_DEFAULTS[summaryProvider],
-                    });
-                  }
-                }}
-                placeholder="qwen2.5:7b"
-              />
-            </div>
+            <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-2">2 · Task</div>
 
             <div className="flex items-end gap-2">
               <div className="flex-1">
                 <Input
                   label="Starting URL"
+                  hint="The website Glide opens first. Leave blank to start from a new tab."
                   type="url"
                   value={startUrl}
                   onChange={(e) => setStartUrl(e.target.value)}
-                  required
+                  placeholder="https://example.com"
                 />
               </div>
               <Button
                 type="button"
                 variant="secondary"
                 size="md"
+                disabled={!startUrl}
                 aria-label="Copy target URL"
                 icon={
                   copiedUrl ? (
@@ -745,6 +693,7 @@ export function LiveConsolePage({
                   )
                 }
                 onClick={async () => {
+                  if (!startUrl) return;
                   await navigator.clipboard.writeText(startUrl);
                   setCopiedUrl(true);
                   setTimeout(() => setCopiedUrl(false), 1500);
@@ -756,16 +705,17 @@ export function LiveConsolePage({
 
             <Textarea
               label="Task Instruction"
+              hint="What Glide should do on the page. Use @scope to reference saved memory."
               rows={4}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Describe what Glide should do autonomously... (@scope for memory)"
+              placeholder="e.g. Extract the top 5 story titles and URLs into JSON"
               required
             />
 
             {memories.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-zinc-500">@ memory:</span>
+                <span className="text-[11px] text-zinc-500">Use memory:</span>
                 {memories.slice(0, 6).map((m) => (
                   <button
                     key={m.scope}
