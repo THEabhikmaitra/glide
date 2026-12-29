@@ -14,6 +14,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { Badge, Button, Card, Input, Select, Textarea } from "@/components/ui";
+import { stripAnsi, toFriendlyError } from "@/lib/friendly-errors";
 import {
   tauriBridge,
   type AppSettings,
@@ -764,11 +765,18 @@ export function LiveConsolePage({
               Save compiled Patchright JS & captured APIs as a 0-Token Routine
             </label>
 
-            {errorMsg && (
-              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                {errorMsg}
-              </div>
-            )}
+            {errorMsg && (() => {
+              const fe = toFriendlyError(errorMsg);
+              return (
+                <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs space-y-1">
+                  <div className="font-semibold text-rose-700 dark:text-rose-200">{fe.title}</div>
+                  <div className="text-[11.5px] text-rose-700/90 dark:text-rose-300/90">{fe.message}</div>
+                  {fe.actionHint && (
+                    <div className="text-[11px] text-[var(--aside-text-muted)]">{fe.actionHint}</div>
+                  )}
+                </div>
+              );
+            })()}
 
             <Button
               type="submit"
@@ -894,7 +902,7 @@ export function LiveConsolePage({
                     >
                       {entry.source}
                     </Badge>
-                    <span className="text-zinc-200 break-all">{entry.message}</span>
+                    <span className="text-zinc-200 break-all">{stripAnsi(entry.message)}</span>
                   </div>
                 ))
               )}

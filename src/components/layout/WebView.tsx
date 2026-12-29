@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppWindow, ExternalLink, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui";
+import { toFriendlyError } from "@/lib/friendly-errors";
 import { tauriBridge } from "@/lib/tauri-bridge";
 
 export interface WebViewProps {
@@ -84,7 +85,7 @@ export function WebView({
     setNativeError(null);
   }, [src, blockedHint, isHttp]);
 
-  // True In-Tab Native Child Webview (zero X-Frame-Options blocks inside Tauri v2)
+  // True In-Tab Native Child Webview (serialized to prevent concurrent add_child races)
   useEffect(() => {
     if (!inTauri || !isHttp || nativeFailed) {
       setNativeActive(false);
@@ -98,20 +99,16 @@ export function WebView({
     }
 
     let cancelled = false;
-    const syncBounds = () => {
-      const el = containerRef.current;
-      if (!el || cancelled) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
+    let inFlight = false;
+    let pending: { left: number; top: number; width: number; height: number } | null = null;
+
+    const flush = () => {
+      if (cancelled || inFlight || !pending) return;
+      const rect = pending;
+      pending = null;
+      inFlight = true;
       void tauriBridge
-        .upsertChildWebview(
-          safeLabel,
-          src,
-          Math.round(rect.left),
-          Math.round(rect.top),
-          Math.round(rect.width),
-          Math.round(rect.height),
-        )
+        .upsertChildWebview(safeLabel, src, rect.left, rect.top, rect.width, rect.height)
         .then(() => {
           if (!cancelled) {
             setNativeActive(true);
@@ -126,7 +123,25 @@ export function WebView({
             setNativeFailed(true);
             setNativeError(err instanceof Error ? err.message : String(err));
           }
+        })
+        .finally(() => {
+          inFlight = false;
+          if (pending && !cancelled) flush();
         });
+    };
+
+    const syncBounds = () => {
+      const el = containerRef.current;
+      if (!el || cancelled) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      pending = {
+        left: Math.round(rect.left),
+        top: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+      flush();
     };
 
     const raf = window.requestAnimationFrame(syncBounds);
@@ -137,6 +152,7 @@ export function WebView({
 
     return () => {
       cancelled = true;
+      pending = null;
       window.cancelAnimationFrame(raf);
       ro?.disconnect();
       window.removeEventListener("resize", syncBounds);
@@ -250,26 +266,24 @@ export function WebView({
         {isHttp && !useNativePane && framingBlocked && !forceIframe && (
           <div className="flex h-full flex-col items-center justify-center p-8 text-center">
             <AppWindow className="h-10 w-10 text-blue-500 mb-3" />
-            <h3 className="text-sm font-semibold">This site blocks embedded preview frames</h3>
+            <h3 className="text-sm font-semibold">
+              {nativeError ? toFriendlyError(nativeError).title : "This website prefers its own window"}
+            </h3>
             <p className="text-xs text-[var(--aside-text-muted)] mt-1 max-w-md break-all">{src}</p>
-            {nativeError ? (
-              <p className="mt-2 max-w-md rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-mono text-[11px] text-amber-600 dark:text-amber-300 break-words">
-                Native child WebView error: {nativeError}
-              </p>
-            ) : (
-              <p className="text-[11px] text-[var(--aside-text-dim)] mt-2 max-w-md">
-                In the Glide desktop app this renders natively in-tab via Tauri v2 child WebView without X-Frame-Options limits.
-              </p>
-            )}
+            <p className="mt-2 max-w-md text-[12px] text-[var(--aside-text-muted)]">
+              {nativeError
+                ? toFriendlyError(nativeError).message
+                : "Some sites (like Google or GitHub) don't allow simple preview frames. Open it directly in a Glide window for the full page."}
+            </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <Button size="sm" icon={<AppWindow className="h-3.5 w-3.5" />} onClick={openNative}>
-                Open in Native Window
+                Open in Window
               </Button>
               <Button size="sm" variant="secondary" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={openExternal}>
                 Open in Glide Browser
               </Button>
               <Button size="sm" variant="ghost" icon={<RotateCw className="h-3.5 w-3.5" />} onClick={handleReload}>
-                Retry Embed
+                Retry Here
               </Button>
             </div>
           </div>

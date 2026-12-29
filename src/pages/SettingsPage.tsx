@@ -1,25 +1,38 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  Bell,
+  Brain,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Clock,
+  CreditCard,
   Download,
   Eye,
   EyeOff,
+  Folder,
   FolderPlus,
   Globe,
+  Hand,
   KeyRound,
   Keyboard,
   Languages,
+  Lock,
+  MessageCircle,
   Monitor,
   Plus,
   Puzzle,
   RotateCcw,
   Save,
+  Scan,
   Search,
+  Settings,
+  Sparkles,
+  Terminal,
   Trash2,
   User,
   X,
@@ -145,29 +158,31 @@ interface NavEntry {
   id: SettingsView;
   group: "primary" | "Agent" | "Features" | "Extras";
   label: string;
+  icon: typeof Settings;
+  tileBg: string;
 }
 
 const SIDEBAR_ITEMS: NavEntry[] = [
-  { id: "general", group: "primary", label: "General" },
-  { id: "plan", group: "primary", label: "Plan & usage" },
-  { id: "devices", group: "primary", label: "Devices" },
-  { id: "notifications", group: "primary", label: "Notifications" },
-  { id: "privacy", group: "primary", label: "Privacy" },
+  { id: "general", group: "primary", label: "General", icon: Settings, tileBg: "bg-zinc-500" },
+  { id: "plan", group: "primary", label: "Plan & usage", icon: CreditCard, tileBg: "bg-emerald-500" },
+  { id: "devices", group: "primary", label: "Devices", icon: Monitor, tileBg: "bg-slate-500" },
+  { id: "notifications", group: "primary", label: "Notifications", icon: Bell, tileBg: "bg-rose-500" },
+  { id: "privacy", group: "primary", label: "Privacy", icon: Hand, tileBg: "bg-blue-500" },
 
-  { id: "models", group: "Agent", label: "Models" },
-  { id: "capabilities", group: "Agent", label: "Capabilities" },
-  { id: "memory", group: "Agent", label: "Memory" },
-  { id: "permissions", group: "Agent", label: "Permissions" },
-  { id: "developers", group: "Agent", label: "Developers" },
+  { id: "models", group: "Agent", label: "Models", icon: Sparkles, tileBg: "bg-violet-500" },
+  { id: "capabilities", group: "Agent", label: "Capabilities", icon: Puzzle, tileBg: "bg-amber-500" },
+  { id: "memory", group: "Agent", label: "Memory", icon: Brain, tileBg: "bg-green-500" },
+  { id: "permissions", group: "Agent", label: "Permissions", icon: Lock, tileBg: "bg-neutral-500" },
+  { id: "developers", group: "Agent", label: "Developers", icon: Terminal, tileBg: "bg-zinc-700" },
 
-  { id: "vault_opts", group: "Features", label: "Glide Vault" },
-  { id: "context_awareness", group: "Features", label: "Context Awareness" },
-  { id: "routines", group: "Features", label: "Routines" },
-  { id: "channels", group: "Features", label: "Channels" },
+  { id: "vault_opts", group: "Features", label: "Glide Vault", icon: KeyRound, tileBg: "bg-slate-700" },
+  { id: "context_awareness", group: "Features", label: "Context Awareness", icon: Eye, tileBg: "bg-purple-500" },
+  { id: "routines", group: "Features", label: "Routines", icon: Clock, tileBg: "bg-orange-500" },
+  { id: "channels", group: "Features", label: "Channels", icon: MessageCircle, tileBg: "bg-emerald-600" },
 
-  { id: "projects", group: "Extras", label: "Projects" },
-  { id: "lasso", group: "Extras", label: "Lasso & Selection" },
-  { id: "telemetry", group: "Extras", label: "Updates & Telemetry" },
+  { id: "projects", group: "Extras", label: "Projects", icon: Folder, tileBg: "bg-sky-500" },
+  { id: "lasso", group: "Extras", label: "Lasso & Selection", icon: Scan, tileBg: "bg-indigo-500" },
+  { id: "telemetry", group: "Extras", label: "Updates & Telemetry", icon: Activity, tileBg: "bg-blue-600" },
 ];
 
 const ROW_DIVIDER_STYLE = { borderColor: "var(--aside-border)" };
@@ -547,14 +562,18 @@ export function SettingsPage({
   };
 
   return (
-    <div className="flex h-full min-h-[560px] w-full items-center justify-center p-4 sm:p-8 overflow-hidden">
-      {/* Movable floating Glide Settings sheet */}
+    <div
+      className="fixed inset-0 z-[54] flex items-center justify-center bg-black/25 backdrop-blur-[2px] p-4 sm:p-8 overflow-hidden"
+      onClick={() => onClose?.()}
+    >
+      {/* Independent movable floating Glide Settings sheet */}
       <div
         className="aside-sheet relative flex h-[78vh] max-h-[720px] min-h-[520px] w-full max-w-[900px] overflow-hidden transition-shadow"
         style={{
           color: "var(--aside-text)",
           transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
         }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Left Navigation Rail */}
         <aside
@@ -601,17 +620,24 @@ export function SettingsPage({
                   )}
                   {items.map((item) => {
                     const active = isActiveSidebar(item.id);
+                    const Icon = item.icon;
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => navigate(item.id, true)}
-                        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${active
+                        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${
+                          active
                             ? "font-semibold text-[var(--aside-text)]"
                             : "text-[var(--aside-text)]/85 hover:bg-[var(--aside-row-hover)]"
-                          }`}
+                        }`}
                         style={active ? { backgroundColor: "var(--aside-pill-active)" } : undefined}
                       >
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-white shadow-sm ${item.tileBg}`}
+                        >
+                          <Icon className="h-3 w-3" strokeWidth={2.2} />
+                        </span>
                         <span className="truncate">{item.label}</span>
                       </button>
                     );
@@ -881,7 +907,7 @@ export function SettingsPage({
             {/* === ABOUT (drill-down) === */}
             {view === "about" && (
               <GroupedCard>
-                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.15</Badge>} />
+                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.16</Badge>} />
                 <ListRow
                   title="Check for Updates"
                   subtitle={`Feed: ${draft.updateFeedUrl || "default"}`}

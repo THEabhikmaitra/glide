@@ -22,6 +22,8 @@ export interface Tab {
   url: string;
   active: boolean;
   agent?: boolean;
+  history?: string[];
+  historyIdx?: number;
 }
 
 export interface TabBarProps {

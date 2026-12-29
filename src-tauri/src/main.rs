@@ -747,6 +747,7 @@ pub struct AppState {
     pub quitting: AtomicBool,
     pub heartbeat_notify: Arc<Notify>,
     pub pending_approvals: StdMutex<HashMap<String, oneshot::Sender<bool>>>,
+    pub webview_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
@@ -890,7 +891,16 @@ impl AppState {
 
         let start_url = input
             .start_url
-            .clone()
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                if s.starts_with("http://") || s.starts_with("https://") {
+                    s.to_string()
+                } else {
+                    format!("https://{s}")
+                }
+            })
             .unwrap_or_else(|| "https://example.com".to_string());
         let safety_mode = input
             .safety_mode_override
@@ -1749,6 +1759,7 @@ async fn cancel_task(
 
 #[tauri::command]
 async fn upsert_child_webview(
+    state: State<'_, Arc<AppState>>,
     app_handle: AppHandle,
     label: String,
     url: String,
@@ -1757,40 +1768,58 @@ async fn upsert_child_webview(
     width: f64,
     height: f64,
 ) -> Result<String, String> {
+    let _guard = state.webview_lock.lock().await;
     let w = width.max(1.0);
     let h = height.max(1.0);
     let pos = tauri::LogicalPosition::new(x, y);
     let size = tauri::LogicalSize::new(w, h);
-    let parsed = url
+    let parsed: tauri::Url = url
         .parse()
         .map_err(|e| format!("Invalid URL '{url}': {e}"))?;
 
-    if let Some(existing) = app_handle.get_webview(&label) {
+    let update_existing = |existing: tauri::Webview| -> Result<String, String> {
         let _ = existing.set_bounds(tauri::Rect {
             position: tauri::Position::Logical(pos),
             size: tauri::Size::Logical(size),
         });
         let current = existing.url().ok().map(|u| u.to_string()).unwrap_or_default();
         if current != url {
-            let _ = existing.navigate(parsed);
+            let _ = existing.navigate(parsed.clone());
         }
         let _ = existing.show();
-        return Ok(label);
+        Ok(label.clone())
+    };
+
+    if let Some(existing) = app_handle.get_webview(&label) {
+        return update_existing(existing);
     }
 
     let webview_window = app_handle
         .get_webview_window("main")
         .ok_or_else(|| "Main window not available".to_string())?;
     let window = webview_window.as_ref().window();
-    let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed));
-    window
-        .add_child(builder, pos, size)
-        .map_err(|e| format!("Failed creating embedded child webview '{label}': {e}"))?;
-    Ok(label)
+    let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed.clone()));
+    match window.add_child(builder, pos, size) {
+        Ok(_) => Ok(label),
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.to_lowercase().contains("already exists") {
+                if let Some(existing) = app_handle.get_webview(&label) {
+                    return update_existing(existing);
+                }
+            }
+            Err(format!("Failed creating embedded child webview '{label}': {msg}"))
+        }
+    }
 }
 
 #[tauri::command]
-async fn hide_child_webview(app_handle: AppHandle, label: String) -> Result<(), String> {
+async fn hide_child_webview(
+    state: State<'_, Arc<AppState>>,
+    app_handle: AppHandle,
+    label: String,
+) -> Result<(), String> {
+    let _guard = state.webview_lock.lock().await;
     if let Some(wv) = app_handle.get_webview(&label) {
         let _ = wv.hide();
     }
@@ -1798,7 +1827,12 @@ async fn hide_child_webview(app_handle: AppHandle, label: String) -> Result<(), 
 }
 
 #[tauri::command]
-async fn close_child_webview(app_handle: AppHandle, label: String) -> Result<(), String> {
+async fn close_child_webview(
+    state: State<'_, Arc<AppState>>,
+    app_handle: AppHandle,
+    label: String,
+) -> Result<(), String> {
+    let _guard = state.webview_lock.lock().await;
     if let Some(wv) = app_handle.get_webview(&label) {
         wv.close()
             .map_err(|e| format!("Failed closing child webview '{label}': {e}"))?;
@@ -2055,6 +2089,7 @@ fn main() {
                 quitting: AtomicBool::new(false),
                 heartbeat_notify: Arc::new(Notify::new()),
                 pending_approvals: StdMutex::new(HashMap::new()),
+                webview_lock: tokio::sync::Mutex::new(()),
             });
             state.sidecar.attach_host(&state);
             state.hidden_sidecar.attach_host(&state);

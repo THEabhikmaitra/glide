@@ -37,6 +37,7 @@ import { ProfilesPage } from "@/pages/ProfilesPage";
 import { RoutinesPage } from "@/pages/RoutinesPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { VaultTriggersPage } from "@/pages/VaultTriggersPage";
+import { toFriendlyError } from "@/lib/friendly-errors";
 import {
   loadAsidePrefs,
   loadTasks,
@@ -187,10 +188,11 @@ export function App() {
     }
   });
   const [prevNonSettingsTab, setPrevNonSettingsTab] = useState<NavTab>("console");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [navHistory, setNavHistory] = useState<NavTab[]>(["console"]);
   const [navHistIdx, setNavHistIdx] = useState(0);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [showNewTab, setShowNewTab] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showNewTab, setShowNewTab] = useState(true);
   const [askAsideOpen, setAskAsideOpen] = useState(false);
   const [askInitialPrompt, setAskInitialPrompt] = useState("");
   const [tasks, setTasks] = useState<TaskItem[]>(() => loadTasks());
@@ -218,7 +220,15 @@ export function App() {
   const notifyHitlRef = useRef(true);
   notifyHitlRef.current = asidePrefs.notifyOnHitl;
   const [tabs, setTabs] = useState<Tab[]>([
-    { id: "tab-1", title: "Live Console", url: "glide://console", active: true, agent: false },
+    {
+      id: "tab-1",
+      title: "New Tab",
+      url: "about:newtab",
+      active: true,
+      agent: false,
+      history: ["about:newtab"],
+      historyIdx: 0,
+    },
   ]);
   const [activeTabId, setActiveTabId] = useState<string | null>("tab-1");
   const [pageQuery, setPageQuery] = useState("");
@@ -668,7 +678,7 @@ export function App() {
         setProfileMenuOpen(false);
         setVaultPopoverOpen(false);
         setExtensionsPopoverOpen(false);
-        setActiveTab("settings");
+        setSettingsOpen(true);
       } else if (mod && e.shiftKey && key === "n") {
         e.preventDefault();
         void tauriBridge
@@ -724,34 +734,72 @@ export function App() {
     }
   };
 
+  const resolveSearchOrUrl = (rawInput: string): { url: string; title: string } => {
+    const raw = rawInput.trim();
+    const engine = appSettings?.defaultSearchEngine ?? "google";
+    const targetUrl = /^https?:\/\//i.test(raw)
+      ? raw
+      : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(raw)
+        ? `https://${raw}`
+        : engine === "duckduckgo"
+          ? `https://duckduckgo.com/?q=${encodeURIComponent(raw)}`
+          : engine === "brave"
+            ? `https://search.brave.com/search?q=${encodeURIComponent(raw)}`
+            : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+    let title = targetUrl;
+    try {
+      const u = new URL(targetUrl);
+      const q = u.searchParams.get("q");
+      title = q ? `${q} — Search` : u.hostname.replace(/^www\./, "");
+    } catch {
+      // keep raw URL
+    }
+    return { url: targetUrl, title };
+  };
+
+  const navigateActiveTabToUrl = (rawInput: string) => {
+    const { url, title } = resolveSearchOrUrl(rawInput);
+    setShowNewTab(false);
+    setTabs((prev) => {
+      const targetId = activeTabId ?? prev[0]?.id;
+      if (!targetId) {
+        const created: Tab = {
+          id: `tab-${Date.now()}`,
+          title,
+          url,
+          active: true,
+          agent: false,
+          history: [url],
+          historyIdx: 0,
+        };
+        setActiveTabId(created.id);
+        return [created];
+      }
+      return prev.map((t) => {
+        if (t.id !== targetId) return { ...t, active: false };
+        const baseHist = t.history ?? [t.url];
+        const baseIdx = t.historyIdx ?? baseHist.length - 1;
+        const nextHist =
+          baseHist[baseIdx] === url
+            ? baseHist
+            : [...baseHist.slice(0, baseIdx + 1), url];
+        return {
+          ...t,
+          title,
+          url,
+          active: true,
+          history: nextHist,
+          historyIdx: nextHist.length - 1,
+        };
+      });
+    });
+  };
+
   const handlePageNavigate = () => {
     const raw = pageQuery.trim();
     if (!raw) return;
     if (pageMode === "search") {
-      const targetUrl = /^https?:\/\//i.test(raw)
-        ? raw
-        : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(raw)
-          ? `https://${raw}`
-          : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
-      let tabTitle = targetUrl;
-      try {
-        const u = new URL(targetUrl);
-        tabTitle = u.pathname === "/search" && u.searchParams.get("q")
-          ? `Search: ${u.searchParams.get("q")}`
-          : u.hostname;
-      } catch {
-        // keep raw URL
-      }
-      const newTab: Tab = {
-        id: `tab-${Date.now()}`,
-        title: tabTitle,
-        url: targetUrl,
-        active: true,
-        agent: false,
-      };
-      setTabs((prev) => [...prev.map((t) => ({ ...t, active: false })), newTab]);
-      setActiveTabId(newTab.id);
-      setShowNewTab(false);
+      navigateActiveTabToUrl(raw);
     } else {
       setPageQuery("");
       handleAskSubmit(raw);
@@ -759,21 +807,7 @@ export function App() {
   };
 
   const handleSearchSubmit = (query: string) => {
-    const targetUrl = /^https?:\/\//i.test(query)
-      ? query
-      : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(query)
-        ? `https://${query}`
-        : `https://www.google.com/search?q=${encodeURIComponent(query)}`;
-    const newTab: Tab = {
-      id: `tab-${Date.now()}`,
-      title: targetUrl,
-      url: targetUrl,
-      active: true,
-      agent: false,
-    };
-    setTabs((prev) => prev.map((t) => ({ ...t, active: false })));
-    setTabs((prev) => [...prev, newTab]);
-    setActiveTabId(newTab.id);
+    navigateActiveTabToUrl(query);
   };
 
   const executeAskOptions = useCallback(
@@ -858,11 +892,12 @@ export function App() {
           safetyModeOverride: safetyOverride,
         });
         if (!stoppedRef.current) {
+          const friendlyErr = !res.success ? toFriendlyError(res.error ?? "Unknown error") : null;
           const replyText = res.success
             ? typeof res.output === "string"
               ? res.output
               : JSON.stringify(res.output, null, 2)
-            : `Task failed: ${res.error ?? "Unknown error"}`;
+            : `${friendlyErr!.title}\n${friendlyErr!.message}${friendlyErr!.actionHint ? `\n\nNext step: ${friendlyErr!.actionHint}` : ""}`;
           setTasks((prev) =>
             prev.map((t) =>
               t.id === targetTaskId
@@ -995,10 +1030,12 @@ export function App() {
   };
 
   const handleSelectNavTab = (tab: NavTab) => {
-    setShowNewTab(false);
-    if (tab !== "settings") {
-      setPrevNonSettingsTab(tab);
+    if (tab === "settings") {
+      setSettingsOpen(true);
+      return;
     }
+    setShowNewTab(false);
+    setPrevNonSettingsTab(tab);
     setActiveTab(tab);
     setNavHistory((prev) => {
       const trimmed = prev.slice(0, navHistIdx + 1);
@@ -1006,33 +1043,52 @@ export function App() {
       return [...trimmed, tab];
     });
     setNavHistIdx((idx) => (navHistory[idx] === tab ? idx : idx + 1));
-    if (tab === "settings") {
-      setTabs((prev) => {
-        if (prev.some((t) => t.url === "glide://settings")) {
-          setActiveTabId("tab-settings");
-          return prev;
-        }
-        setActiveTabId("tab-settings");
-        return [
-          ...prev,
-          { id: "tab-settings", title: "Settings - You and Glide", url: "glide://settings", active: true },
-        ];
-      });
+    // If currently on a web/newtab tab, jump active tab to internal workspace view
+    if (activeTabObj && (/^https?:\/\//i.test(activeTabObj.url) || activeTabObj.url === "about:newtab")) {
+      const internalUrl = `glide://${tab}`;
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabObj.id
+            ? { ...t, url: internalUrl, title: tab === "console" ? "Live Console" : tab.charAt(0).toUpperCase() + tab.slice(1) }
+            : t,
+        ),
+      );
     }
   };
 
   const handleCloseSettings = () => {
-    setTabs((prev) => prev.filter((t) => t.url !== "glide://settings"));
-    const fallback = prevNonSettingsTab || "console";
-    setActiveTab(fallback);
-    setActiveTabId((cur) => (cur === "tab-settings" ? (tabs[0]?.id ?? "tab-1") : cur));
+    setSettingsOpen(false);
   };
 
-  const canGoBack = navHistIdx > 0;
-  const canGoForward = navHistIdx < navHistory.length - 1;
+  const activeTabHist = activeTabObj?.history ?? (activeTabObj ? [activeTabObj.url] : []);
+  const activeTabHistIdx = activeTabObj?.historyIdx ?? Math.max(0, activeTabHist.length - 1);
+  const canGoBack = isWebTab || showNewTab ? activeTabHistIdx > 0 : navHistIdx > 0;
+  const canGoForward =
+    isWebTab || showNewTab
+      ? activeTabHistIdx < activeTabHist.length - 1
+      : navHistIdx < navHistory.length - 1;
 
   const handleNavBack = () => {
-    if (!canGoBack) return;
+    if (isWebTab || showNewTab) {
+      if (!activeTabObj || activeTabHistIdx <= 0) return;
+      const nextIdx = activeTabHistIdx - 1;
+      const nextUrl = activeTabHist[nextIdx];
+      setShowNewTab(nextUrl === "about:newtab");
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabObj.id
+            ? {
+                ...t,
+                url: nextUrl,
+                title: nextUrl === "about:newtab" ? "New Tab" : nextUrl.replace(/^https?:\/\/(www\.)?/, "").split("/")[0],
+                historyIdx: nextIdx,
+              }
+            : t,
+        ),
+      );
+      return;
+    }
+    if (navHistIdx <= 0) return;
     const nextIdx = navHistIdx - 1;
     setNavHistIdx(nextIdx);
     setShowNewTab(false);
@@ -1040,7 +1096,26 @@ export function App() {
   };
 
   const handleNavForward = () => {
-    if (!canGoForward) return;
+    if (isWebTab || showNewTab) {
+      if (!activeTabObj || activeTabHistIdx >= activeTabHist.length - 1) return;
+      const nextIdx = activeTabHistIdx + 1;
+      const nextUrl = activeTabHist[nextIdx];
+      setShowNewTab(nextUrl === "about:newtab");
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabObj.id
+            ? {
+                ...t,
+                url: nextUrl,
+                title: nextUrl === "about:newtab" ? "New Tab" : nextUrl.replace(/^https?:\/\/(www\.)?/, "").split("/")[0],
+                historyIdx: nextIdx,
+              }
+            : t,
+        ),
+      );
+      return;
+    }
+    if (navHistIdx >= navHistory.length - 1) return;
     const nextIdx = navHistIdx + 1;
     setNavHistIdx(nextIdx);
     setShowNewTab(false);
@@ -1122,7 +1197,7 @@ export function App() {
     return null;
   };
 
-  const isSettingsModal = !showNewTab && activeTab === "settings";
+  const isSettingsModal = false;
 
   return (
     <div
@@ -1157,13 +1232,19 @@ export function App() {
             setActiveTabId(id);
             const selected = tabs.find((t) => t.id === id);
             if (selected?.url === "glide://settings") {
-              setShowNewTab(false);
-              setActiveTab("settings");
+              setSettingsOpen(true);
             } else if (selected?.url === "about:newtab") {
               setShowNewTab(true);
             } else {
               setShowNewTab(false);
-              if (activeTab === "settings") setActiveTab(prevNonSettingsTab);
+              if (selected?.url.startsWith("glide://")) {
+                const sub = selected.url.replace("glide://", "");
+                if (sub === "console" || sub === "profiles" || sub === "routines" || sub === "vault") {
+                  setActiveTab(sub);
+                }
+              } else if (activeTab === "settings") {
+                setActiveTab(prevNonSettingsTab);
+              }
             }
           }}
           onCloseTab={(id) => {
@@ -1203,16 +1284,8 @@ export function App() {
         setMode={setPageMode}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
-        sidebarOpen={!isSettingsModal && !isWebTab && sidebarOpen}
+        sidebarOpen={sidebarOpen}
         onToggleSidebar={() => {
-          if (isWebTab && activeTabObj) {
-            setActiveTab("console");
-            setTabs((prev) => prev.map((t) => ({ ...t, active: t.url === "glide://console" })));
-            const consoleTab = tabs.find((t) => t.url === "glide://console");
-            if (consoleTab) setActiveTabId(consoleTab.id);
-            setSidebarOpen(true);
-            return;
-          }
           setSidebarOpen((o) => !o);
         }}
         isWebTab={isWebTab}
@@ -1255,8 +1328,8 @@ export function App() {
       />
 
       <div className="relative flex flex-1 overflow-hidden">
-        {/* Left sidebar (San Francisco): auto-hidden on web tabs & clean floating Settings sheet so browsing is full-bleed like Aside */}
-        {!isSettingsModal && !isWebTab && sidebarOpen && layoutMode === "san-francisco" && (
+        {/* Left sidebar (San Francisco): clean collapsible inline rail — closed by default on New Tab & web browsing like Aside/Chrome */}
+        {sidebarOpen && layoutMode === "san-francisco" && (
           <Sidebar
             activeTab={activeTab}
             onSelectTab={handleSelectNavTab}
@@ -1356,8 +1429,7 @@ export function App() {
               setActiveTab("console");
             }}
             onOpenProjects={() => {
-              setShowNewTab(false);
-              setActiveTab("settings");
+              setSettingsOpen(true);
             }}
             workspaceName={appSettings?.userDisplayName || "Personal"}
             onOpenSettings={() => handleSelectNavTab("settings")}
@@ -1535,6 +1607,7 @@ export function App() {
                 tabId={activeTabObj.id}
                 src={activeTabObj.url}
                 suspended={
+                  settingsOpen ||
                   askAsideOpen ||
                   profileMenuOpen ||
                   vaultPopoverOpen ||
@@ -1639,6 +1712,33 @@ export function App() {
           )}
         </main>
       </div>
+
+      {/* Independent floating Settings modal (never hijacks browser tabs) */}
+      {settingsOpen && (
+        <SettingsPage
+          appSettings={appSettings ?? DEFAULT_APP_SETTINGS}
+          projects={projects}
+          workflows={workflows}
+          tasks={tasks}
+          metrics={metrics}
+          asidePrefs={asidePrefs}
+          onUpdateAsidePrefs={updateAsidePrefs}
+          onNavigateTab={(t) => {
+            setSettingsOpen(false);
+            handleSelectNavTab(t);
+          }}
+          layoutMode={layoutMode}
+          themeMode={themeMode}
+          zoomLevel={zoomLevel}
+          setLayoutMode={setLayoutMode}
+          setThemeMode={setThemeMode}
+          setZoomLevel={setZoomLevel}
+          onSettingsSaved={setAppSettings}
+          onRefreshAll={() => void refreshAll()}
+          onOpenOnboarding={() => setOnboardingOpen(true)}
+          onClose={handleCloseSettings}
+        />
+      )}
 
       {/* Ask Aside side panel (right overlay) */}
       <AskAsidePanel

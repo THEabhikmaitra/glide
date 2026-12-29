@@ -380,8 +380,14 @@ export async function executeNewTask(
     payload.safetyMode !== "guard";
 
   try {
-    emitLog(runId, "info", "sidecar", `Navigating to ${task.startUrl}`);
-    await launched.page.goto(task.startUrl, {
+    const rawStart = (task.startUrl ?? "").trim();
+    const safeStartUrl = rawStart
+      ? /^https?:\/\//i.test(rawStart)
+        ? rawStart
+        : `https://${rawStart}`
+      : "https://example.com";
+    emitLog(runId, "info", "sidecar", `Navigating to ${safeStartUrl}`);
+    await launched.page.goto(safeStartUrl, {
       waitUntil: "domcontentloaded",
       timeout: 45_000,
     });
