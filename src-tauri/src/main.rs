@@ -1773,39 +1773,46 @@ async fn upsert_child_webview(
     let h = height.max(1.0);
     let pos = tauri::LogicalPosition::new(x, y);
     let size = tauri::LogicalSize::new(w, h);
-    let parsed: tauri::Url = url
+    let parsed = url
         .parse()
         .map_err(|e| format!("Invalid URL '{url}': {e}"))?;
 
-    let update_existing = |existing: tauri::Webview| -> Result<String, String> {
+    if let Some(existing) = app_handle.get_webview(&label) {
         let _ = existing.set_bounds(tauri::Rect {
             position: tauri::Position::Logical(pos),
             size: tauri::Size::Logical(size),
         });
         let current = existing.url().ok().map(|u| u.to_string()).unwrap_or_default();
         if current != url {
-            let _ = existing.navigate(parsed.clone());
+            let _ = existing.navigate(parsed);
         }
         let _ = existing.show();
-        Ok(label.clone())
-    };
-
-    if let Some(existing) = app_handle.get_webview(&label) {
-        return update_existing(existing);
+        return Ok(label);
     }
 
     let webview_window = app_handle
         .get_webview_window("main")
         .ok_or_else(|| "Main window not available".to_string())?;
     let window = webview_window.as_ref().window();
-    let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed.clone()));
+    let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed));
     match window.add_child(builder, pos, size) {
         Ok(_) => Ok(label),
         Err(e) => {
             let msg = e.to_string();
             if msg.to_lowercase().contains("already exists") {
                 if let Some(existing) = app_handle.get_webview(&label) {
-                    return update_existing(existing);
+                    let _ = existing.set_bounds(tauri::Rect {
+                        position: tauri::Position::Logical(pos),
+                        size: tauri::Size::Logical(size),
+                    });
+                    if let Ok(u) = url.parse() {
+                        let current = existing.url().ok().map(|c| c.to_string()).unwrap_or_default();
+                        if current != url {
+                            let _ = existing.navigate(u);
+                        }
+                    }
+                    let _ = existing.show();
+                    return Ok(label);
                 }
             }
             Err(format!("Failed creating embedded child webview '{label}': {msg}"))

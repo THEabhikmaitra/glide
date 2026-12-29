@@ -141,6 +141,7 @@ pub fn run_cli(cmd: CliCommand, database: Arc<Database>, http: reqwest::Client) 
             quitting: AtomicBool::new(false),
             heartbeat_notify: Arc::new(Notify::new()),
             pending_approvals: StdMutex::new(std::collections::HashMap::new()),
+            webview_lock: tokio::sync::Mutex::new(()),
         });
         state.sidecar.attach_host(&state);
         state.hidden_sidecar.attach_host(&state);

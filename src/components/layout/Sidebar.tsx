@@ -173,7 +173,7 @@ export function Sidebar({
         </div>
 
         <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--aside-text-dim)]">
-          <span className="font-mono tabular-nums">v0.2.16</span>
+          <span className="font-mono tabular-nums">v0.2.17</span>
           <div className="flex items-center gap-1.5">
             {updateAvailableVersion && onSelectUpdate && (
               <button
