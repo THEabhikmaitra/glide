@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpCircle,
   ExternalLink,
-  PanelLeft,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -272,7 +271,7 @@ export function App() {
   useEffect(() => {
     saveTasks(tasks);
     if (!dbTasksHydratedRef.current) return;
-    for (const t of tasks.slice(0, 5)) {
+    for (const t of tasks.slice(0, 10)) {
       if (!t.incognito) persistTask(t);
     }
   }, [tasks, persistTask]);
@@ -1204,6 +1203,41 @@ export function App() {
         setMode={setPageMode}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
+        sidebarOpen={!isSettingsModal && !isWebTab && sidebarOpen}
+        onToggleSidebar={() => {
+          if (isWebTab && activeTabObj) {
+            setActiveTab("console");
+            setTabs((prev) => prev.map((t) => ({ ...t, active: t.url === "glide://console" })));
+            const consoleTab = tabs.find((t) => t.url === "glide://console");
+            if (consoleTab) setActiveTabId(consoleTab.id);
+            setSidebarOpen(true);
+            return;
+          }
+          setSidebarOpen((o) => !o);
+        }}
+        isWebTab={isWebTab}
+        activeUrl={activeTabObj?.url ?? null}
+        onPopOut={(url) => {
+          const label = `web-${Date.now()}`;
+          void tauriBridge
+            .createWebviewWindow(label, url, activeTabObj?.title ?? url)
+            .catch(() => {
+              window.open(url, "_blank");
+            });
+        }}
+        onOpenExternal={(url) => {
+          void tauriBridge
+            .openUrlInBrowser(profiles[0]?.id ?? "default", url, false)
+            .catch(() => {
+              window.open(url, "_blank");
+            });
+        }}
+        onOpenAskPanel={() => {
+          setProfileMenuOpen(false);
+          setVaultPopoverOpen(false);
+          setExtensionsPopoverOpen(false);
+          setAskAsideOpen((o) => !o);
+        }}
         onNavigate={handlePageNavigate}
         onBack={handleNavBack}
         onForward={handleNavForward}
@@ -1221,25 +1255,8 @@ export function App() {
       />
 
       <div className="relative flex flex-1 overflow-hidden">
-        {/* Subtle floating sidebar toggle button on top-left of canvas (matches Aside screenshot) */}
-        {!isSettingsModal && !sidebarOpen && (
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            title="Show sidebar (Ctrl+S)"
-            aria-label="Show sidebar"
-            className="absolute left-3 top-3 z-30 flex h-7 w-7 items-center justify-center rounded-lg border text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
-            style={{
-              backgroundColor: "var(--aside-surface)",
-              borderColor: "var(--aside-border)",
-            }}
-          >
-            <PanelLeft className="h-3.5 w-3.5" />
-          </button>
-        )}
-
-        {/* Left sidebar (San Francisco): hidden on clean floating Settings sheet so it matches screenshot E2E */}
-        {!isSettingsModal && sidebarOpen && layoutMode === "san-francisco" && (
+        {/* Left sidebar (San Francisco): auto-hidden on web tabs & clean floating Settings sheet so browsing is full-bleed like Aside */}
+        {!isSettingsModal && !isWebTab && sidebarOpen && layoutMode === "san-francisco" && (
           <Sidebar
             activeTab={activeTab}
             onSelectTab={handleSelectNavTab}
@@ -1248,6 +1265,7 @@ export function App() {
             metrics={metrics}
             onCheckEngine={handleCheckEngine}
             onOpenQuickLauncher={() => setQuickLauncherOpen(true)}
+            onCollapse={() => setSidebarOpen(false)}
             updateAvailableVersion={
               updateInfo?.updateAvailable ? updateInfo.latestVersion : null
             }
@@ -1577,17 +1595,18 @@ export function App() {
                 }}
                 className={
                   splitMode === "side-by-side"
-                    ? "w-1.5 shrink-0 cursor-col-resize bg-zinc-800/80 hover:bg-cyan-500/50 transition-colors"
-                    : "h-1.5 shrink-0 cursor-row-resize bg-zinc-800/80 hover:bg-cyan-500/50 transition-colors"
+                    ? "w-1.5 shrink-0 cursor-col-resize bg-[var(--aside-border)] hover:bg-[var(--aside-accent)] transition-colors"
+                    : "h-1.5 shrink-0 cursor-row-resize bg-[var(--aside-border)] hover:bg-[var(--aside-accent)] transition-colors"
                 }
               />
               <div
-                className="overflow-y-auto p-5 bg-zinc-950/40"
-                style={
-                  splitMode === "side-by-side"
+                className="overflow-y-auto p-5"
+                style={{
+                  backgroundColor: "var(--aside-panel)",
+                  ...(splitMode === "side-by-side"
                     ? { width: `${100 - splitRatio}%` }
-                    : { height: `${100 - splitRatio}%` }
-                }
+                    : { height: `${100 - splitRatio}%` }),
+                }}
               >
                 <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3 py-1.5 text-xs">
                   <select

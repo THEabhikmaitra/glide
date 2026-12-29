@@ -608,7 +608,7 @@ export function SettingsPage({
                         onClick={() => navigate(item.id, true)}
                         className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${active
                             ? "font-semibold text-[var(--aside-text)]"
-                            : "text-[var(--aside-text)]/85 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                            : "text-[var(--aside-text)]/85 hover:bg-[var(--aside-row-hover)]"
                           }`}
                         style={active ? { backgroundColor: "var(--aside-pill-active)" } : undefined}
                       >
@@ -881,7 +881,7 @@ export function SettingsPage({
             {/* === ABOUT (drill-down) === */}
             {view === "about" && (
               <GroupedCard>
-                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.14</Badge>} />
+                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.15</Badge>} />
                 <ListRow
                   title="Check for Updates"
                   subtitle={`Feed: ${draft.updateFeedUrl || "default"}`}

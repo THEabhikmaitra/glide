@@ -1328,8 +1328,13 @@ impl Database {
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| def_model.to_string());
 
-        let encrypted = vault::protect_secret(input.api_key.trim())?;
-        let masked_hint = vault::mask_secret(input.api_key.trim());
+        let trimmed_key = input.api_key.trim();
+        if provider != "ollama" && provider != "lmstudio" && trimmed_key.is_empty() {
+            return Err(format!("API key cannot be empty for provider '{provider}'."));
+        }
+
+        let encrypted = vault::protect_secret(trimmed_key)?;
+        let masked_hint = vault::mask_secret(trimmed_key);
         let now = now_iso();
 
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned")?;

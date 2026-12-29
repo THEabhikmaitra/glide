@@ -109,7 +109,7 @@ export function TabBar({
             className={`group flex h-[30px] items-center gap-1.5 rounded-[10px] px-2.5 transition-all shrink-0 ${
               active
                 ? "aside-tab-pill text-[var(--aside-text)] font-medium"
-                : "text-[var(--aside-text-muted)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] hover:text-[var(--aside-text)]"
+                : "text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)]"
             }`}
           >
             <button

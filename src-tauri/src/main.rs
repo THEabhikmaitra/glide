@@ -1778,9 +1778,10 @@ async fn upsert_child_webview(
         return Ok(label);
     }
 
-    let window = app_handle
-        .get_window("main")
+    let webview_window = app_handle
+        .get_webview_window("main")
         .ok_or_else(|| "Main window not available".to_string())?;
+    let window = webview_window.as_ref().window();
     let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed));
     window
         .add_child(builder, pos, size)

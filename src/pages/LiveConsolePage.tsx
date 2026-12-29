@@ -413,7 +413,7 @@ export function LiveConsolePage({
                 onClick={() => setOmniboxMode("ask")}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
                   omniboxMode === "ask"
-                    ? "bg-cyan-500 text-zinc-950 font-semibold"
+                    ? "bg-blue-600 text-white font-semibold"
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
@@ -679,28 +679,29 @@ export function LiveConsolePage({
                   placeholder="https://example.com"
                 />
               </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                disabled={!startUrl}
-                aria-label="Copy target URL"
-                icon={
-                  copiedUrl ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )
-                }
-                onClick={async () => {
-                  if (!startUrl) return;
-                  await navigator.clipboard.writeText(startUrl);
-                  setCopiedUrl(true);
-                  setTimeout(() => setCopiedUrl(false), 1500);
-                }}
-              >
-                {copiedUrl ? "Copied" : "Copy URL"}
-              </Button>
+              {startUrl && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  aria-label="Copy target URL"
+                  title="Copy URL"
+                  icon={
+                    copiedUrl ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )
+                  }
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(startUrl);
+                    setCopiedUrl(true);
+                    setTimeout(() => setCopiedUrl(false), 1500);
+                  }}
+                >
+                  {copiedUrl ? "Copied" : "Copy"}
+                </Button>
+              )}
             </div>
 
             <Textarea

@@ -4,6 +4,7 @@ import {
   Cpu,
   Globe,
   MessageSquarePlus,
+  PanelLeftClose,
   Search,
   Settings,
   ShieldCheck,
@@ -23,6 +24,7 @@ interface SidebarProps {
   metrics: GlideMetrics;
   onCheckEngine: () => void;
   onOpenQuickLauncher: () => void;
+  onCollapse?: () => void;
   updateAvailableVersion?: string | null;
   onSelectUpdate?: () => void;
   onOpenFeedback?: () => void;
@@ -49,39 +51,60 @@ export function Sidebar({
   metrics,
   onCheckEngine,
   onOpenQuickLauncher,
+  onCollapse,
   updateAvailableVersion,
   onSelectUpdate,
   onOpenFeedback,
 }: SidebarProps) {
   return (
     <aside
-      className="flex w-60 shrink-0 flex-col border-r"
+      className="flex w-[232px] shrink-0 flex-col border-r"
       style={{
         backgroundColor: "var(--aside-sidebar-bg)",
         borderColor: "var(--aside-border)",
         color: "var(--aside-text)",
       }}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-800/40 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <GlideLogo className="h-9 w-9 shrink-0" />
-          <div>
-            <h1 className="text-base font-bold tracking-tight text-zinc-100">Glide</h1>
-            <p className="text-[11px] text-zinc-400">0-Human AI Browser</p>
+      <div
+        className="flex items-center justify-between gap-2 border-b px-3.5 py-3"
+        style={{ borderColor: "var(--aside-border)" }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <GlideLogo className="h-7 w-7 shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-[13.5px] font-semibold leading-tight tracking-tight text-[var(--aside-text)]">
+              Glide
+            </h1>
+            <p className="text-[10.5px] text-[var(--aside-text-dim)] truncate">
+              AI Work Browser
+            </p>
           </div>
         </div>
-        <button
-          type="button"
-          title="Quick Launcher (Ctrl+K)"
-          onClick={onOpenQuickLauncher}
-          className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/60 px-2 py-1 text-[10px] font-mono text-zinc-400 hover:border-zinc-700 hover:text-zinc-200 cursor-pointer transition-colors"
-        >
-          <Search className="h-3 w-3" />
-          Ctrl+K
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            title="Quick Launcher (Ctrl+K)"
+            aria-label="Quick Launcher"
+            onClick={onOpenQuickLauncher}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
+          >
+            <Search className="h-3.5 w-3.5" />
+          </button>
+          {onCollapse && (
+            <button
+              type="button"
+              title="Hide sidebar (Ctrl+S)"
+              aria-label="Hide sidebar"
+              onClick={onCollapse}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
+            >
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 p-3">
+      <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 p-2.5">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
@@ -91,40 +114,71 @@ export function Sidebar({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200 cursor-pointer ${
+              className={`flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer ${
                 active
-                  ? "accent-gradient text-zinc-950 shadow-lg shadow-cyan-500/25"
-                  : "text-zinc-400 hover:bg-zinc-900/40 hover:text-zinc-200"
+                  ? "bg-[var(--aside-accent-soft)] text-[var(--aside-accent)]"
+                  : "text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)]"
               }`}
             >
-              <Icon className={`h-4 w-4 shrink-0 ${active ? "text-zinc-950" : "text-zinc-500"}`} />
+              <Icon
+                className={`h-4 w-4 shrink-0 ${
+                  active ? "text-[var(--aside-accent)]" : "text-[var(--aside-text-dim)]"
+                }`}
+              />
               <div className="min-w-0">
-                <div className="text-xs font-semibold leading-tight">{item.label}</div>
-                <div className="text-[10px] text-zinc-500">{item.hint}</div>
+                <div
+                  className={`text-[12.5px] leading-tight truncate ${
+                    active ? "font-semibold text-[var(--aside-text)]" : "font-medium"
+                  }`}
+                >
+                  {item.label}
+                </div>
+                <div
+                  className={`text-[10.5px] leading-tight mt-0.5 truncate ${
+                    active ? "text-[var(--aside-text-muted)]" : "text-[var(--aside-text-dim)]"
+                  }`}
+                >
+                  {item.hint}
+                </div>
               </div>
             </button>
           );
         })}
       </nav>
 
-      <div className="space-y-3 border-t border-zinc-800/40 p-4">
-        <div className="rounded-xl border border-zinc-800/50 bg-zinc-900/40 p-3">
-          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+      <div
+        className="space-y-2.5 border-t p-3"
+        style={{ borderColor: "var(--aside-border)" }}
+      >
+        <div
+          className="rounded-xl border px-3 py-2.5"
+          style={{
+            backgroundColor: "var(--aside-surface)",
+            borderColor: "var(--aside-border)",
+          }}
+        >
+          <div className="flex items-center justify-between text-[11px] text-[var(--aside-text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5 text-emerald-400" />
+              <Activity className="h-3.5 w-3.5 text-emerald-500" />
               Tokens Saved
             </span>
             <Badge tone="emerald">{metrics.totalZeroTokenRuns} replays</Badge>
           </div>
-          <div className="mt-1.5 font-mono text-lg font-bold text-zinc-100">
+          <div className="mt-1 font-mono text-[16px] font-semibold tabular-nums text-[var(--aside-text)]">
             {metrics.totalTokensSaved.toLocaleString()}
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800/50 bg-zinc-900/40 p-3 space-y-2">
+        <div
+          className="rounded-xl border px-3 py-2.5 space-y-2"
+          style={{
+            backgroundColor: "var(--aside-surface)",
+            borderColor: "var(--aside-border)",
+          }}
+        >
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
-              <Cpu className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--aside-text-muted)]">
+              <Cpu className="h-3.5 w-3.5 text-[var(--aside-accent)]" />
               Engine
             </span>
             <Badge tone={engineStatus?.ready ? "cyan" : "amber"} dot>
@@ -134,13 +188,21 @@ export function Sidebar({
 
           {engineProgress && engineProgress.percent > 0 && engineProgress.percent < 100 && (
             <div className="space-y-1">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800/50">
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-full"
+                style={{ backgroundColor: "var(--aside-track-bg)" }}
+              >
                 <div
-                  className="h-full accent-gradient transition-all"
-                  style={{ width: `${engineProgress.percent}%` }}
+                  className="h-full transition-all"
+                  style={{
+                    width: `${engineProgress.percent}%`,
+                    backgroundColor: "var(--aside-accent)",
+                  }}
                 />
               </div>
-              <p className="truncate text-[10px] text-zinc-400">{engineProgress.message}</p>
+              <p className="truncate text-[10px] text-[var(--aside-text-muted)]">
+                {engineProgress.message}
+              </p>
             </div>
           )}
 
@@ -154,14 +216,18 @@ export function Sidebar({
           </Button>
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-zinc-500">
-          <span className="font-mono">v0.2.14</span>
+        <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] text-[var(--aside-text-dim)]">
+          <span className="font-mono tabular-nums">v0.2.15</span>
           <div className="flex items-center gap-1.5">
             {updateAvailableVersion && onSelectUpdate && (
               <button
                 type="button"
                 onClick={onSelectUpdate}
-                className="inline-flex items-center gap-1 rounded-xl bg-cyan-500/20 px-1.5 py-0.5 font-medium text-cyan-300 hover:bg-cyan-500/30 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: "var(--aside-accent-soft)",
+                  color: "var(--aside-accent)",
+                }}
               >
                 <ArrowUpCircle className="h-3 w-3" />
                 v{updateAvailableVersion}
@@ -171,7 +237,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={onOpenFeedback}
-                className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 px-1.5 py-0.5 text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
               >
                 <MessageSquarePlus className="h-3 w-3" />
                 Feedback

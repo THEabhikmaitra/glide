@@ -193,13 +193,28 @@ async function resolveClientAndModel(llm: LlmConfig): Promise<{
     model = models[0] ?? "qwen2.5:7b";
   }
 
+  const trimmedKey = (llm.apiKey ?? "").trim();
+  const isLocal = llm.provider === "ollama" || llm.provider === "lmstudio";
+  if (!isLocal && (!trimmedKey || trimmedKey === "ollama")) {
+    throw new Error(
+      `Missing API key for provider '${llm.provider}'. Add a valid key in Glide Vault & Triggers → API Keys.`,
+    );
+  }
+
+  const defaultHeaders: Record<string, string> | undefined =
+    llm.provider === "anthropic"
+      ? { "anthropic-version": "2023-06-01" }
+      : llm.provider === "openrouter"
+        ? {
+            "HTTP-Referer": "https://glide.zelmu.com",
+            "X-Title": "Glide Browser",
+          }
+        : undefined;
+
   const client = new OpenAI({
-    apiKey: llm.apiKey || "ollama",
+    apiKey: trimmedKey || "ollama",
     baseURL,
-    defaultHeaders:
-      llm.provider === "anthropic"
-        ? { "anthropic-version": "2023-06-01" }
-        : undefined,
+    defaultHeaders,
   });
 
   return { client, model };

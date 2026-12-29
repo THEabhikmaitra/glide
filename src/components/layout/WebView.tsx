@@ -67,6 +67,7 @@ export function WebView({
   const containerRef = useRef<HTMLDivElement>(null);
   const [nativeActive, setNativeActive] = useState(false);
   const [nativeFailed, setNativeFailed] = useState(false);
+  const [nativeError, setNativeError] = useState<string | null>(null);
 
   const blockedHint = useMemo(() => (isHttp ? isLikelyFrameBlocked(src) : false), [isHttp, src]);
   const [forceIframe, setForceIframe] = useState(false);
@@ -80,6 +81,7 @@ export function WebView({
     setFramingBlocked(blockedHint);
     setLoading(isHttp && !blockedHint);
     setNativeFailed(false);
+    setNativeError(null);
   }, [src, blockedHint, isHttp]);
 
   // True In-Tab Native Child Webview (zero X-Frame-Options blocks inside Tauri v2)
@@ -113,14 +115,16 @@ export function WebView({
         .then(() => {
           if (!cancelled) {
             setNativeActive(true);
+            setNativeError(null);
             setLoading(false);
             onLoadingChange?.(false);
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!cancelled) {
             setNativeActive(false);
             setNativeFailed(true);
+            setNativeError(err instanceof Error ? err.message : String(err));
           }
         });
     };
@@ -171,6 +175,7 @@ export function WebView({
     setFramingBlocked(false);
     setForceIframe(true);
     setNativeFailed(false);
+    setNativeError(null);
     setReloadNonce((n) => n + 1);
   }, []);
 
@@ -198,40 +203,12 @@ export function WebView({
       className="relative flex flex-1 flex-col min-h-0 overflow-hidden"
       style={{ backgroundColor: "var(--aside-bg)", color: "var(--aside-text)" }}
     >
-      {/* Slim page action bar */}
-      {isHttp && (
-        <div
-          className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] shrink-0"
-          style={{
-            backgroundColor: "var(--aside-panel)",
-            borderColor: "var(--aside-border)",
-          }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`h-2 w-2 rounded-full shrink-0 ${
-                nativeActive ? "bg-emerald-500" : "bg-blue-500"
-              }`}
-              title={nativeActive ? "Native embedded WebView active (no iframe restrictions)" : "Preview mode"}
-            />
-            <span className="truncate font-mono text-[var(--aside-text-muted)]">{src}</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button size="sm" variant="ghost" icon={<RotateCw className="h-3 w-3" />} onClick={handleReload}>
-              Reload
-            </Button>
-            <Button size="sm" variant="secondary" icon={<AppWindow className="h-3 w-3" />} onClick={openNative}>
-              Pop Out
-            </Button>
-            <Button size="sm" variant="ghost" icon={<ExternalLink className="h-3 w-3" />} onClick={openExternal}>
-              Browser
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Bounds-synced container for Tauri v2 native child WebView */}
-      <div ref={containerRef} className="relative flex-1 min-h-0 w-full">
+      {/* Full-bleed bounds-synced container for Tauri v2 native child WebView (no redundant URL sub-bar) */}
+      <div
+        ref={containerRef}
+        className="relative flex-1 min-h-0 w-full"
+        data-native-webview={nativeActive ? "active" : "inactive"}
+      >
         {useNativePane && (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center text-xs text-[var(--aside-text-muted)]">
             {suspended ? (
@@ -275,9 +252,15 @@ export function WebView({
             <AppWindow className="h-10 w-10 text-blue-500 mb-3" />
             <h3 className="text-sm font-semibold">This site blocks embedded preview frames</h3>
             <p className="text-xs text-[var(--aside-text-muted)] mt-1 max-w-md break-all">{src}</p>
-            <p className="text-[11px] text-[var(--aside-text-dim)] mt-2 max-w-md">
-              In the Glide desktop app this renders natively in-tab via Tauri v2 child WebView without X-Frame-Options limits.
-            </p>
+            {nativeError ? (
+              <p className="mt-2 max-w-md rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-mono text-[11px] text-amber-600 dark:text-amber-300 break-words">
+                Native child WebView error: {nativeError}
+              </p>
+            ) : (
+              <p className="text-[11px] text-[var(--aside-text-dim)] mt-2 max-w-md">
+                In the Glide desktop app this renders natively in-tab via Tauri v2 child WebView without X-Frame-Options limits.
+              </p>
+            )}
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <Button size="sm" icon={<AppWindow className="h-3.5 w-3.5" />} onClick={openNative}>
                 Open in Native Window
@@ -285,8 +268,8 @@ export function WebView({
               <Button size="sm" variant="secondary" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={openExternal}>
                 Open in Glide Browser
               </Button>
-              <Button size="sm" variant="ghost" onClick={handleReload}>
-                Try Embed Anyway
+              <Button size="sm" variant="ghost" icon={<RotateCw className="h-3.5 w-3.5" />} onClick={handleReload}>
+                Retry Embed
               </Button>
             </div>
           </div>
