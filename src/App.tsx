@@ -196,6 +196,8 @@ export function App() {
   const [activityModalOpen, setActivityModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const stoppedRef = useRef(false);
+  const completionSoundRef = useRef(true);
+  completionSoundRef.current = appSettings?.completionSound !== false;
   const [tabs, setTabs] = useState<Tab[]>([
     { id: "tab-1", title: "Live Console", url: "glide://console", active: true, agent: false },
   ]);
@@ -303,19 +305,29 @@ export function App() {
   useEffect(() => {
     void refreshAll();
 
+    let disposed = false;
     const unlisteners: Array<() => void> = [];
+    const register = async (promise: Promise<() => void>) => {
+      const unlisten = await promise;
+      if (disposed) {
+        unlisten();
+      } else {
+        unlisteners.push(unlisten);
+      }
+    };
+
     void (async () => {
       try {
-        unlisteners.push(
-          await tauriBridge.onEngineProgress((evt) => {
+        await register(
+          tauriBridge.onEngineProgress((evt) => {
             setEngineProgress(evt);
             if (evt.stage === "ready" || evt.stage === "fallback") {
               void tauriBridge.getEngineStatus().then(setEngineStatus);
             }
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onTaskStarted((evt) => {
+        await register(
+          tauriBridge.onTaskStarted((evt) => {
             setRuns((prev) => [
               {
                 runId: evt.runId,
@@ -332,14 +344,14 @@ export function App() {
             ]);
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onTaskLog((evt) => {
+        await register(
+          tauriBridge.onTaskLog((evt) => {
             setLogs((prev) => [...prev.slice(-499), evt]);
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onTaskCompleted((res) => {
-            if (appSettings?.completionSound !== false) {
+        await register(
+          tauriBridge.onTaskCompleted((res) => {
+            if (completionSoundRef.current) {
               playCompletionChime();
             }
             setRuns((prev) => {
@@ -372,26 +384,26 @@ export function App() {
             void refreshAll();
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onWorkflowUpdated(() => {
+        await register(
+          tauriBridge.onWorkflowUpdated(() => {
             void refreshAll();
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onHitlRequest((evt) => {
-            if (appSettings?.completionSound !== false) {
+        await register(
+          tauriBridge.onHitlRequest((evt) => {
+            if (completionSoundRef.current) {
               playCompletionChime();
             }
             setHitlQueue((prev) => [...prev, evt]);
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onHandoffRequested((rec) => {
+        await register(
+          tauriBridge.onHandoffRequested((rec) => {
             setHandoffs((prev) => [rec, ...prev.filter((h) => h.id !== rec.id)]);
           }),
         );
-        unlisteners.push(
-          await tauriBridge.onUpdateAvailable((info) => {
+        await register(
+          tauriBridge.onUpdateAvailable((info) => {
             if (info.updateAvailable) {
               setUpdateInfo(info);
               setUpdateDismissed(false);
@@ -404,11 +416,12 @@ export function App() {
     })();
 
     return () => {
+      disposed = true;
       for (const unlisten of unlisteners) {
         unlisten();
       }
     };
-  }, [refreshAll, appSettings?.completionSound]);
+  }, [refreshAll]);
 
   const activeTabObj = useMemo(() => tabs.find((t) => t.id === activeTabId), [tabs, activeTabId]);
   const activeTaskObj = useMemo(() => tasks.find((t) => t.id === activeTaskId) ?? null, [tasks, activeTaskId]);
@@ -421,12 +434,14 @@ export function App() {
   );
 
   // Keep the omnibox in sync with the currently active web page so the
-  // address bar shows the real URL, like a normal browser.
+  // address bar shows the real URL and clears stale URLs on internal tabs.
   useEffect(() => {
     if (showNewTab || !activeTabObj) return;
     if (/^https?:\/\//i.test(activeTabObj.url)) {
       setPageQuery(activeTabObj.url);
       setPageMode("search");
+    } else {
+      setPageQuery("");
     }
   }, [activeTabObj?.url, showNewTab]);
 
@@ -532,27 +547,36 @@ export function App() {
   };
 
   const handlePageNavigate = () => {
-    if (!pageQuery.trim()) return;
+    const raw = pageQuery.trim();
+    if (!raw) return;
     if (pageMode === "search") {
-      const targetUrl = /^https?:\/\//i.test(pageQuery)
-        ? pageQuery
-        : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(pageQuery)
-          ? `https://${pageQuery}`
-          : `https://www.google.com/search?q=${encodeURIComponent(pageQuery)}`;
+      const targetUrl = /^https?:\/\//i.test(raw)
+        ? raw
+        : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(raw)
+          ? `https://${raw}`
+          : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+      let tabTitle = targetUrl;
+      try {
+        const u = new URL(targetUrl);
+        tabTitle = u.pathname === "/search" && u.searchParams.get("q")
+          ? `Search: ${u.searchParams.get("q")}`
+          : u.hostname;
+      } catch {
+        // keep raw URL
+      }
       const newTab: Tab = {
         id: `tab-${Date.now()}`,
-        title: targetUrl,
+        title: tabTitle,
         url: targetUrl,
         active: true,
         agent: false,
       };
-      setTabs((prev) => prev.map((t) => ({ ...t, active: false })));
-      setTabs((prev) => [...prev, newTab]);
+      setTabs((prev) => [...prev.map((t) => ({ ...t, active: false })), newTab]);
       setActiveTabId(newTab.id);
-      setPageQuery("");
+      setShowNewTab(false);
     } else {
-      setAskAsideOpen(true);
       setPageQuery("");
+      handleAskSubmit(raw);
     }
   };
 
@@ -1150,7 +1174,7 @@ export function App() {
           <div
             className={
               isWebTab
-                ? "flex-1 min-h-0 bg-zinc-950"
+                ? "flex flex-1 flex-col min-h-0"
                 : isSettingsModal
                   ? "flex-1 flex items-center justify-center"
                   : splitMode === "none"
@@ -1267,14 +1291,33 @@ export function App() {
                     </div>
                   </div>
                 )}
-                {!showNewTab && (
-                  isWebTab ? (
-                    <WebView src={activeTabObj!.url} />
-                  ) : (
-                    renderPage(activeTab)
-                  )
-                )}
+                {!showNewTab && !isWebTab && renderPage(activeTab)}
               </>
+            )}
+            {!showNewTab && isWebTab && activeTabObj && (
+              <WebView
+                src={activeTabObj.url}
+                onTitleChange={(title) =>
+                  setTabs((prev) =>
+                    prev.map((t) => (t.id === activeTabObj.id ? { ...t, title } : t)),
+                  )
+                }
+                onOpenNativeWindow={(url) => {
+                  const label = `web-${Date.now()}`;
+                  void tauriBridge
+                    .createWebviewWindow(label, url, activeTabObj.title)
+                    .catch(() => {
+                      window.open(url, "_blank");
+                    });
+                }}
+                onOpenExternal={(url) => {
+                  void tauriBridge
+                    .openUrlInBrowser(profiles[0]?.id ?? "default", url, false)
+                    .catch(() => {
+                      window.open(url, "_blank");
+                    });
+                }}
+              />
             )}
           </div>
 

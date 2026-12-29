@@ -103,20 +103,29 @@ export function BrowserNav({
           }
           className="flex-1 bg-transparent text-[13px] text-[var(--aside-text)] placeholder:text-[var(--aside-text-dim)] focus:outline-none min-w-0"
         />
-        {(query.trim() || mode === "ask") && (
+        <button
+          type="button"
+          onClick={() => setMode(mode === "search" ? "ask" : "search")}
+          title={`Switch mode (currently ${mode === "search" ? "Search" : "Ask"}) · Tab`}
+          className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium cursor-pointer transition-colors"
+          style={{
+            borderColor: "var(--aside-border)",
+            backgroundColor:
+              mode === "ask" ? "var(--aside-accent-soft)" : "var(--aside-panel)",
+            color: mode === "ask" ? "var(--aside-accent)" : "var(--aside-text-muted)",
+          }}
+        >
+          {mode === "ask" ? "Ask ⇄" : "Search ⇄"}
+        </button>
+        {query.trim() && (
           <button
             type="button"
-            onClick={() => setMode(mode === "search" ? "ask" : "search")}
-            title="Switch between Search and Ask (Tab)"
-            className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium cursor-pointer transition-colors"
-            style={{
-              borderColor: "var(--aside-border)",
-              backgroundColor:
-                mode === "ask" ? "var(--aside-accent-soft)" : "var(--aside-panel)",
-              color: mode === "ask" ? "var(--aside-accent)" : "var(--aside-text-muted)",
-            }}
+            onClick={onNavigate}
+            title={mode === "search" ? "Go / Search (Enter)" : "Ask Glide (Enter)"}
+            className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
+            style={{ backgroundColor: "var(--aside-accent)" }}
           >
-            {mode === "ask" ? "Ask" : "Search"}
+            {mode === "ask" ? "Run" : "Go"}
           </button>
         )}
       </div>

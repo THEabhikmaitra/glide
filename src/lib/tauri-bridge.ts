@@ -489,6 +489,12 @@ export const tauriBridge = {
   clearBrowsingHistory: () => invoke<void>("clear_browsing_history"),
   openUrlInBrowser: (profileId: string, url: string, incognito = false) =>
     invoke<void>("open_url_in_browser", { profileId, url, incognito }),
+  createWebviewWindow: (label: string, url: string, title?: string) =>
+    invoke<string>("create_webview_window", { label, url, title: title ?? null }),
+  focusWebviewWindow: (label: string) =>
+    invoke<void>("focus_webview_window", { label }),
+  closeWebviewWindow: (label: string) =>
+    invoke<void>("close_webview_window", { label }),
 
   // Events
   onEngineProgress: (

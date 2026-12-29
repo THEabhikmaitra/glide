@@ -184,14 +184,53 @@ impl SidecarBridge {
         }
     }
 
-    fn resolve_sidecar_command() -> Result<(PathBuf, Vec<String>), String> {
+    fn resolve_sidecar_deps_dir() -> Option<PathBuf> {
+        let mut candidates: Vec<PathBuf> = Vec::new();
         if let Ok(exe_path) = std::env::current_exe() {
             if let Some(dir) = exe_path.parent() {
-                let bundled = dir.join("glide-sidecar.exe");
+                candidates.push(dir.join("sidecar-deps").join("node_modules"));
+                // macOS .app bundle: Contents/MacOS/<bin> -> Contents/Resources/sidecar-deps/node_modules
+                if let Some(contents) = dir.parent() {
+                    candidates.push(
+                        contents
+                            .join("Resources")
+                            .join("sidecar-deps")
+                            .join("node_modules"),
+                    );
+                }
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            candidates.push(PathBuf::from("/usr/lib/Glide/sidecar-deps/node_modules"));
+            candidates.push(PathBuf::from("/usr/lib/glide/sidecar-deps/node_modules"));
+        }
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        candidates.push(manifest_dir.join("sidecar-deps").join("node_modules"));
+        if let Some(root) = manifest_dir.parent() {
+            candidates.push(root.join("sidecar").join("node_modules"));
+        }
+        candidates.into_iter().find(|p| p.join("patchright-core").join("package.json").is_file())
+    }
+
+    fn resolve_sidecar_command() -> Result<(PathBuf, Vec<String>), String> {
+        let (plain_name, triple_name): (&str, &str) = if cfg!(target_os = "windows") {
+            ("glide-sidecar.exe", "glide-sidecar-x86_64-pc-windows-msvc.exe")
+        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            ("glide-sidecar", "glide-sidecar-aarch64-apple-darwin")
+        } else if cfg!(target_os = "macos") {
+            ("glide-sidecar", "glide-sidecar-x86_64-apple-darwin")
+        } else {
+            ("glide-sidecar", "glide-sidecar-x86_64-unknown-linux-gnu")
+        };
+
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(dir) = exe_path.parent() {
+                let bundled = dir.join(plain_name);
                 if bundled.is_file() {
                     return Ok((bundled, Vec::new()));
                 }
-                let target_bundled = dir.join("glide-sidecar-x86_64-pc-windows-msvc.exe");
+                let target_bundled = dir.join(triple_name);
                 if target_bundled.is_file() {
                     return Ok((target_bundled, Vec::new()));
                 }
@@ -199,9 +238,7 @@ impl SidecarBridge {
         }
 
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let dev_bin = manifest_dir
-            .join("binaries")
-            .join("glide-sidecar-x86_64-pc-windows-msvc.exe");
+        let dev_bin = manifest_dir.join("binaries").join(triple_name);
         if dev_bin.is_file() {
             return Ok((dev_bin, Vec::new()));
         }
@@ -235,6 +272,11 @@ impl SidecarBridge {
             .ok_or_else(|| "Sidecar host AppState unavailable".to_string())?;
 
         let (program, args) = Self::resolve_sidecar_command()?;
+        let deps_dir = Self::resolve_sidecar_deps_dir();
+        if let Some(ref d) = deps_dir {
+            // Ensure inherited env carries NODE_PATH even for Win32 hidden desktop spawn.
+            std::env::set_var("NODE_PATH", d);
+        }
         let (handle, stdin, stdout_reader, stderr_reader): (
             SidecarHandle,
             SidecarStdin,
@@ -260,6 +302,12 @@ impl SidecarBridge {
                         .stdin(Stdio::piped())
                         .stdout(Stdio::piped())
                         .stderr(Stdio::piped());
+                    if let Some(ref d) = deps_dir {
+                        cmd.env("NODE_PATH", d);
+                        if let Some(parent) = d.parent() {
+                            cmd.current_dir(parent);
+                        }
+                    }
                     #[cfg(target_os = "windows")]
                     {
                         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -285,6 +333,12 @@ impl SidecarBridge {
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+            if let Some(ref d) = deps_dir {
+                cmd.env("NODE_PATH", d);
+                if let Some(parent) = d.parent() {
+                    cmd.current_dir(parent);
+                }
+            }
 
             #[cfg(target_os = "windows")]
             {

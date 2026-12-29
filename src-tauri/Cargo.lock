@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "glide"
-version = "0.2.10"
+version = "0.2.11"
 dependencies = [
  "argon2",
  "axum",

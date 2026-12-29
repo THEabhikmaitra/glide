@@ -77,6 +77,34 @@ jobs:
       - name: Compile Patchright sidecar binary
         run: npm --prefix sidecar run ${{ matrix.bun_script }}
 
+      - name: Stage external sidecar node_modules (patchright & patchright-core)
+        shell: bash
+        run: |
+          rm -rf src-tauri/sidecar-deps/node_modules
+          mkdir -p src-tauri/sidecar-deps/node_modules
+          cp -r sidecar/node_modules/patchright src-tauri/sidecar-deps/node_modules/
+          cp -r sidecar/node_modules/patchright-core src-tauri/sidecar-deps/node_modules/
+          ls -la src-tauri/sidecar-deps/node_modules/
+
+      - name: Smoke-test compiled sidecar startup outside sidecar/
+        if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            BIN="src-tauri/binaries/glide-sidecar-${{ matrix.target }}.exe"
+          else
+            BIN="src-tauri/binaries/glide-sidecar-${{ matrix.target }}"
+          fi
+          TMPDIR="$(mktemp -d)"
+          cp -r src-tauri/sidecar-deps "$TMPDIR/"
+          OUTPUT="$(cd "$TMPDIR/sidecar-deps" && NODE_PATH="$TMPDIR/sidecar-deps/node_modules" "$GITHUB_WORKSPACE/$BIN" < /dev/null 2>&1)" || true
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -qi "Cannot find module"; then
+            echo "ERROR: Sidecar binary failed module resolution!"
+            exit 1
+          fi
+          rm -rf "$TMPDIR"
+
       - name: Run Rust unit tests
         if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
