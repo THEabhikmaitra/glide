@@ -136,8 +136,9 @@ export function BrowserNav({
           <button
             type="button"
             onClick={onOpenVault}
-            title="Vault & Autofill"
+            title="Glide Vault & Autofill"
             aria-label="Vault and Autofill"
+            aria-haspopup="dialog"
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
           >
             <KeyRound className="h-3.5 w-3.5" />
@@ -147,8 +148,9 @@ export function BrowserNav({
           <button
             type="button"
             onClick={onToggleAskAside}
-            title="Ask Aside & Capabilities (Ctrl+E)"
-            aria-label="Ask Aside and Capabilities"
+            title="Capabilities & Ask Aside"
+            aria-label="Capabilities and Ask Aside"
+            aria-haspopup="menu"
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
           >
             <Puzzle className="h-3.5 w-3.5" />

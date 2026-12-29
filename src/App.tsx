@@ -24,6 +24,11 @@ import {
   SelectionActionBar,
   type PageContextMenuState,
 } from "@/components/layout/BrowserOverlays";
+import {
+  ExtensionsPopover,
+  ProfilePopover,
+  VaultPopover,
+} from "@/components/layout/ToolbarPopovers";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { Badge, Button, Input, Modal, Select, Textarea } from "@/components/ui";
 import { LiveConsolePage } from "@/pages/LiveConsolePage";
@@ -194,6 +199,10 @@ export function App() {
   const [peekUrl, setPeekUrl] = useState<string | null>(null);
   const [miniAside, setMiniAside] = useState<{ url: string; title: string } | null>(null);
   const [activityModalOpen, setActivityModalOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [vaultPopoverOpen, setVaultPopoverOpen] = useState(false);
+  const [extensionsPopoverOpen, setExtensionsPopoverOpen] = useState(false);
+  const [activeProfileId, setActiveProfileId] = useState<string>("default");
   const [toast, setToast] = useState<string | null>(null);
   const stoppedRef = useRef(false);
   const completionSoundRef = useRef(true);
@@ -502,6 +511,24 @@ export function App() {
         if (!sel) {
           e.preventDefault();
           copyCurrentUrl();
+        }
+      } else if (mod && !e.shiftKey && e.key === ",") {
+        e.preventDefault();
+        setProfileMenuOpen(false);
+        setVaultPopoverOpen(false);
+        setExtensionsPopoverOpen(false);
+        setActiveTab("settings");
+      } else if (mod && e.shiftKey && key === "n") {
+        e.preventDefault();
+        void tauriBridge
+          .openUrlInBrowser(activeProfileId || profiles[0]?.id || "default", "https://duckduckgo.com", true)
+          .catch(() => showToast("Incognito window launched."));
+      } else if (mod && e.altKey && /^[1-5]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (profiles[idx]) {
+          e.preventDefault();
+          setActiveProfileId(profiles[idx].id);
+          showToast(`Switched profile: ${profiles[idx].name}`);
         }
       } else if (mod && e.shiftKey && key === "l" && asidePrefs.lassoEnabled) {
         e.preventDefault();
@@ -966,7 +993,11 @@ export function App() {
             setShowNewTab(false);
             handleSelectNavTab("console");
           }}
-          onOpenSettings={() => handleSelectNavTab("settings")}
+          onOpenSettings={() => {
+            setVaultPopoverOpen(false);
+            setExtensionsPopoverOpen(false);
+            setProfileMenuOpen((o) => !o);
+          }}
           onSelectTab={(id) => {
             setActiveTabId(id);
             const selected = tabs.find((t) => t.id === id);
@@ -1021,8 +1052,16 @@ export function App() {
         onBack={handleNavBack}
         onForward={handleNavForward}
         onRefresh={() => void refreshAll()}
-        onOpenVault={() => handleSelectNavTab("vault")}
-        onToggleAskAside={() => setAskAsideOpen((o) => !o)}
+        onOpenVault={() => {
+          setProfileMenuOpen(false);
+          setExtensionsPopoverOpen(false);
+          setVaultPopoverOpen((o) => !o);
+        }}
+        onToggleAskAside={() => {
+          setProfileMenuOpen(false);
+          setVaultPopoverOpen(false);
+          setExtensionsPopoverOpen((o) => !o);
+        }}
       />
 
       <div className="relative flex flex-1 overflow-hidden">
@@ -1145,6 +1184,8 @@ export function App() {
               setShowNewTab(false);
               setActiveTab("settings");
             }}
+            workspaceName={appSettings?.userDisplayName || "Personal"}
+            onOpenSettings={() => handleSelectNavTab("settings")}
           />
         )}
 
@@ -1208,11 +1249,31 @@ export function App() {
                 <NewTabPage
                   mode={pageMode}
                   setMode={setPageMode}
+                  projects={projects}
+                  byokKeys={byokKeys}
+                  onOpenVault={() => handleSelectNavTab("vault")}
                   onSearch={(q) => {
                     setShowNewTab(false);
                     handleSearchSubmit(q);
                   }}
-                  onAsk={(p) => handleAskSubmit(p)}
+                  onAsk={(p, opts) => {
+                    if (opts) {
+                      handleAskSend({
+                        prompt: opts.prompt,
+                        includePageContext: true,
+                        confirmationMode: opts.confirmationMode,
+                        permissionMode: opts.confirmationMode === "ask_first" ? "guard" : "full_access",
+                        effortMode: asidePrefs.defaultEffort,
+                        followUpMode: asidePrefs.followUpMode,
+                        provider: opts.provider,
+                        model: opts.model,
+                        projectId: opts.projectId,
+                        incognito: false,
+                      });
+                    } else {
+                      handleAskSubmit(p);
+                    }
+                  }}
                 />
               </div>
             )}
@@ -1507,6 +1568,44 @@ export function App() {
           setShowNewTab(false);
           setActiveTab("console");
         }}
+      />
+
+      {/* Enterprise Toolbar Popovers (Profile, Dual-Pane Vault, Extensions) */}
+      <ProfilePopover
+        open={profileMenuOpen}
+        onClose={() => setProfileMenuOpen(false)}
+        profiles={profiles}
+        activeProfileId={activeProfileId || profiles[0]?.id || "default"}
+        metrics={metrics}
+        onSelectProfile={(id) => {
+          setActiveProfileId(id);
+          const found = profiles.find((p) => p.id === id);
+          if (found) showToast(`Active profile: ${found.name}`);
+        }}
+        onNavigate={(tab) => handleSelectNavTab(tab)}
+        onOpenIncognito={() => {
+          void tauriBridge
+            .openUrlInBrowser(activeProfileId || profiles[0]?.id || "default", "https://duckduckgo.com", true)
+            .catch(() => showToast("Incognito window requested."));
+        }}
+        onOpenFeedback={() => {
+          setFeedbackStatus(null);
+          setFeedbackOpen(true);
+        }}
+      />
+      <VaultPopover
+        open={vaultPopoverOpen}
+        onClose={() => setVaultPopoverOpen(false)}
+        credentials={credentials}
+        onManageVault={() => handleSelectNavTab("vault")}
+        onOpenSite={(url) => openNewTabForUrl(url)}
+      />
+      <ExtensionsPopover
+        open={extensionsPopoverOpen}
+        onClose={() => setExtensionsPopoverOpen(false)}
+        skillsJson={appSettings?.skillsJson}
+        onOpenCapabilities={() => handleSelectNavTab("settings")}
+        onOpenAskAside={() => setAskAsideOpen(true)}
       />
 
       {/* Lightweight Toast */}

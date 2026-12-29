@@ -2,20 +2,25 @@ import { useState, type ReactNode } from "react";
 import {
   Activity,
   Archive,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Folder,
   Globe,
+  ListFilter,
   MailOpen,
   Maximize2,
-  MessageSquarePlus,
   MoreHorizontal,
   Pencil,
   Pin,
   Plus,
   Search,
+  Settings,
+  SquarePen,
   Trash2,
   X,
 } from "lucide-react";
-import { Badge, Button, type BadgeTone } from "@/components/ui";
+import { Badge, type BadgeTone } from "@/components/ui";
 import type { BotRunRecord, Project } from "@/lib/tauri-bridge";
 import type { SidebarSectionId, TaskItem } from "@/lib/workspace-state";
 import type { Tab } from "./TabBar";
@@ -28,6 +33,7 @@ export interface TaskSidebarProps {
   runs: BotRunRecord[];
   sidebarOrder: SidebarSectionId[];
   hiddenSections: SidebarSectionId[];
+  workspaceName?: string;
   onNewTask: () => void;
   onSelectTask: (id: string) => void;
   onPinTask: (id: string) => void;
@@ -42,6 +48,8 @@ export interface TaskSidebarProps {
   onExpandActivity: () => void;
   onFocusRun: (run: BotRunRecord) => void;
   onOpenProjects: () => void;
+  onOpenSettings?: () => void;
+  onMarkAllRead?: () => void;
 }
 
 const STATUS_BADGE_TONES: Record<TaskItem["status"], BadgeTone> = {
@@ -65,6 +73,7 @@ export function TaskSidebar({
   runs,
   sidebarOrder,
   hiddenSections,
+  workspaceName = "Personal",
   onNewTask,
   onSelectTask,
   onPinTask,
@@ -79,22 +88,30 @@ export function TaskSidebar({
   onExpandActivity,
   onFocusRun,
   onOpenProjects,
+  onOpenSettings,
+  onMarkAllRead,
 }: TaskSidebarProps) {
+  const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [density, setDensity] = useState<"compact" | "comfortable">("compact");
+  const [taskLimit, setTaskLimit] = useState<10 | 20 | 50 | "all">(20);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
 
   const query = search.trim().toLowerCase();
-  const visibleTasks = tasks.filter((t) => {
+  const filteredTasks = tasks.filter((t) => {
     if (!showArchived && t.archived) return false;
     if (!query) return true;
     return t.title.toLowerCase().includes(query) || t.prompt.toLowerCase().includes(query);
   });
 
-  const pinnedTasks = visibleTasks.filter((t) => t.pinned);
-  const recentTasks = visibleTasks.filter((t) => !t.pinned);
+  const pinnedTasks = filteredTasks.filter((t) => t.pinned);
+  const recentRaw = filteredTasks.filter((t) => !t.pinned);
+  const recentTasks = taskLimit === "all" ? recentRaw : recentRaw.slice(0, taskLimit);
   const isVisible = (id: SidebarSectionId) => !hiddenSections.includes(id);
 
   const startRename = (task: TaskItem) => {
@@ -108,68 +125,192 @@ export function TaskSidebar({
     setRenamingId(null);
   };
 
+  const markAllRead = () => {
+    if (onMarkAllRead) {
+      onMarkAllRead();
+      return;
+    }
+    for (const t of tasks) {
+      if (t.unread) onToggleUnread(t.id);
+    }
+  };
+
   const renderSection = (id: SidebarSectionId): ReactNode => {
     if (!isVisible(id)) return null;
 
     if (id === "new_task") {
       return (
-        <div key={id} className="border-b border-zinc-800/40 p-3 space-y-2">
-          <Button
-            size="md"
-            className="w-full"
-            icon={<MessageSquarePlus className="h-4 w-4" />}
-            onClick={onNewTask}
-          >
-            New task
-          </Button>
-          <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tasks..."
-              className="flex-1 bg-transparent text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-            />
+        <div key={id} className="px-2.5 pt-2.5 pb-1 space-y-1.5">
+          {/* Calm header row: Tasks + Filter icon (matches Screenshot 5) */}
+          <div className="relative flex items-center justify-between px-1.5 pb-0.5">
+            <span className="text-[12px] font-medium text-[var(--aside-text-muted)]">
+              Tasks
+            </span>
+            <button
+              type="button"
+              onClick={() => setFilterOpen((o) => !o)}
+              aria-label="Task view options"
+              aria-expanded={filterOpen}
+              aria-haspopup="menu"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
+            >
+              <ListFilter className="h-3.5 w-3.5" />
+            </button>
+
+            {filterOpen && (
+              <>
+                <div className="fixed inset-0 z-[55]" onClick={() => setFilterOpen(false)} />
+                <div
+                  role="menu"
+                  aria-label="Task display options"
+                  className="absolute left-0 top-7 z-[60] w-48 aside-popover py-1.5 text-[12px]"
+                  style={{ color: "var(--aside-text)" }}
+                >
+                  <div className="px-3 py-1 text-[10.5px] font-medium text-[var(--aside-text-dim)]">
+                    View
+                  </div>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => setDensity((d) => (d === "compact" ? "comfortable" : "compact"))}
+                    className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+                  >
+                    <span>Density</span>
+                    <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--aside-text-muted)] capitalize">
+                      {density}
+                      <ChevronRight className="h-3 w-3" />
+                    </span>
+                  </button>
+
+                  <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
+                  <div className="px-3 py-1 text-[10.5px] font-medium text-[var(--aside-text-dim)]">
+                    Show
+                  </div>
+                  {([10, 20, 50] as const).map((n) => (
+                    <button
+                      key={n}
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setTaskLimit(n);
+                        setFilterOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+                    >
+                      <span className="tabular-nums">{n} tasks</span>
+                      {taskLimit === n && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  ))}
+
+                  <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setTaskLimit("all");
+                      setFilterOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+                  >
+                    <span>View all</span>
+                    {taskLimit === "all" && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setShowArchived((v) => !v);
+                      setFilterOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+                  >
+                    <span>Archived tasks</span>
+                    {showArchived && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      markAllRead();
+                      setFilterOpen(false);
+                    }}
+                    className="flex w-full items-center px-3 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+                  >
+                    Mark all as read
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-          <p className="text-[10px] text-zinc-500">
-            Ctrl+Shift+E · Right-click any task for actions
-          </p>
+
+          <button
+            type="button"
+            onClick={onNewTask}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-medium text-[var(--aside-text)] hover:bg-[var(--aside-row-hover)] cursor-pointer transition-colors"
+          >
+            <SquarePen className="h-4 w-4 text-[var(--aside-text-muted)]" />
+            <span>New task</span>
+          </button>
+
+          {searchOpen && (
+            <div
+              className="flex items-center gap-1.5 rounded-full border px-2.5 py-1"
+              style={{
+                borderColor: "var(--aside-border)",
+                backgroundColor: "var(--aside-surface)",
+              }}
+            >
+              <Search className="h-3.5 w-3.5 text-[var(--aside-text-dim)] shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search tasks..."
+                aria-label="Search tasks"
+                className="flex-1 bg-transparent text-[11.5px] focus:outline-none min-w-0"
+              />
+            </div>
+          )}
         </div>
       );
     }
 
     if (id === "tabs") {
       return (
-        <div key={id} className="border-b border-zinc-800/40 px-3 py-2.5">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div
+          key={id}
+          className="border-t mx-2.5 mt-1 pt-2 pb-1"
+          style={{ borderColor: "var(--aside-border)" }}
+        >
+          <div className="flex items-center justify-between px-1 mb-1">
+            <span className="text-[10.5px] font-medium text-[var(--aside-text-dim)]">
               Tabs ({tabs.length})
             </span>
             <button
               type="button"
               onClick={onNewTab}
-              className="inline-flex items-center gap-0.5 text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer"
+              className="inline-flex items-center gap-0.5 text-[10.5px] text-[var(--aside-accent)] hover:underline cursor-pointer"
             >
               <Plus className="h-3 w-3" /> New
             </button>
           </div>
-          <div className="space-y-1 max-h-36 overflow-y-auto">
+          <div className="space-y-0.5 max-h-36 overflow-y-auto">
             {tabs.map((tab) => (
               <div
                 key={tab.id}
-                className={`group flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1 text-[11px] cursor-pointer transition-colors ${
-                  tab.id === activeTabId
-                    ? "border-cyan-500/40 bg-cyan-500/10 text-zinc-100"
-                    : "border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-                }`}
                 onClick={() => onSelectTab(tab.id)}
+                className={`group flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-[12px] cursor-pointer transition-colors ${
+                  tab.id === activeTabId
+                    ? "bg-[var(--aside-pill-active)] text-[var(--aside-text)] font-medium"
+                    : "text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)]"
+                }`}
               >
                 <span className="flex items-center gap-1.5 min-w-0">
                   {tab.agent ? (
-                    <Activity className="h-3 w-3 shrink-0 text-cyan-400 animate-pulse" />
+                    <Activity className="h-3 w-3 shrink-0 text-[var(--aside-accent)] animate-pulse" />
                   ) : (
-                    <Globe className="h-3 w-3 shrink-0 text-zinc-500" />
+                    <Globe className="h-3 w-3 shrink-0 text-[var(--aside-text-dim)]" />
                   )}
                   <span className="truncate">{tab.title}</span>
                 </span>
@@ -179,8 +320,8 @@ export function TaskSidebar({
                     e.stopPropagation();
                     onCloseTab(tab.id);
                   }}
-                  className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-zinc-500 hover:text-rose-400 cursor-pointer"
                   aria-label={`Close ${tab.title}`}
+                  className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-[var(--aside-text-dim)] hover:text-rose-500 cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -193,36 +334,27 @@ export function TaskSidebar({
 
     if (id === "pinned" && pinnedTasks.length > 0) {
       return (
-        <div key={id} className="px-3 py-2">
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div key={id} className="px-2.5 py-1.5">
+          <div className="px-1.5 mb-1 text-[10.5px] font-medium text-[var(--aside-text-dim)]">
             Pinned
           </div>
-          <div className="space-y-1">
-            {pinnedTasks.map((task) => renderTaskRow(task))}
-          </div>
+          <div className="space-y-0.5">{pinnedTasks.map((task) => renderTaskRow(task))}</div>
         </div>
       );
     }
 
     if (id === "recent") {
       return (
-        <div key={id} className="px-3 py-2 flex-1 overflow-y-auto">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              Recent tasks
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowArchived((v) => !v)}
-              className="text-[10px] text-zinc-500 hover:text-zinc-200 cursor-pointer"
-            >
-              {showArchived ? "Hide archived" : "Archived"}
-            </button>
-          </div>
-          <div className="space-y-1">
+        <div key={id} className="px-2.5 py-1.5 flex-1 overflow-y-auto">
+          {recentTasks.length > 0 && (
+            <div className="px-1.5 mb-1 text-[10.5px] font-medium text-[var(--aside-text-dim)]">
+              Recent
+            </div>
+          )}
+          <div className="space-y-0.5">
             {recentTasks.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-zinc-800 px-3 py-3 text-center text-[11px] text-zinc-500">
-                {query ? "No matching tasks." : "No tasks yet. Click New task or ask in Ask Aside."}
+              <div className="px-2 py-4 text-center text-[11px] text-[var(--aside-text-dim)]">
+                {query ? "No matching tasks." : "No tasks yet."}
               </div>
             ) : (
               recentTasks.map((task) => renderTaskRow(task))
@@ -232,80 +364,77 @@ export function TaskSidebar({
       );
     }
 
-    if (id === "projects") {
+    if (id === "projects" && projects.length > 0) {
       return (
-        <div key={id} className="border-t border-zinc-800/40 px-3 py-2.5">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div
+          key={id}
+          className="border-t mx-2.5 py-2"
+          style={{ borderColor: "var(--aside-border)" }}
+        >
+          <div className="flex items-center justify-between px-1 mb-1">
+            <span className="text-[10.5px] font-medium text-[var(--aside-text-dim)]">
               Projects
             </span>
             <button
               type="button"
               onClick={onOpenProjects}
-              className="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer"
+              className="text-[10.5px] text-[var(--aside-accent)] hover:underline cursor-pointer"
             >
               Manage
             </button>
           </div>
-          {projects.length === 0 ? (
-            <p className="text-[10px] text-zinc-500">No projects yet.</p>
-          ) : (
-            <div className="space-y-1 max-h-28 overflow-y-auto">
-              {projects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  onClick={onOpenProjects}
-                  className="flex w-full items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-2 py-1 text-left hover:border-zinc-700 cursor-pointer"
-                >
-                  <Folder className="h-3 w-3 shrink-0 text-cyan-400" />
-                  <span className="truncate text-[11px] text-zinc-300">{project.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="space-y-0.5 max-h-28 overflow-y-auto">
+            {projects.map((project) => (
+              <button
+                key={project.id}
+                type="button"
+                onClick={onOpenProjects}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[12px] text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer"
+              >
+                <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--aside-text-dim)]" />
+                <span className="truncate">{project.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
       );
     }
 
-    if (id === "activity") {
+    if (id === "activity" && runs.length > 0) {
       const activeCount = runs.filter((r) => r.status === "running").length;
       return (
-        <div key={id} className="border-t border-zinc-800/40 p-3">
-          <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/40 px-2.5 py-1.5">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-200">
-              <Activity className={`h-3.5 w-3.5 text-cyan-400 ${activeCount > 0 ? "animate-pulse" : ""}`} />
-              Agent Activity {activeCount > 0 ? `(${activeCount})` : ""}
+        <div
+          key={id}
+          className="border-t mx-2.5 py-2"
+          style={{ borderColor: "var(--aside-border)" }}
+        >
+          <div className="flex items-center justify-between px-1 mb-1">
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--aside-text-muted)]">
+              <Activity className={`h-3 w-3 text-[var(--aside-accent)] ${activeCount > 0 ? "animate-pulse" : ""}`} />
+              Activity {activeCount > 0 ? `(${activeCount})` : ""}
             </span>
             <button
               type="button"
               onClick={onExpandActivity}
-              className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-cyan-300 cursor-pointer"
-              title="Expand Agent Activity"
+              aria-label="Expand Agent Activity"
+              className="rounded p-0.5 text-[var(--aside-text-dim)] hover:text-[var(--aside-text)] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
             </button>
           </div>
-          {runs.length > 0 && (
-            <div className="mt-1.5 space-y-1 max-h-28 overflow-y-auto">
-              {runs.slice(0, 3).map((r) => (
-                <button
-                  key={r.runId}
-                  type="button"
-                  onClick={() => onFocusRun(r)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-zinc-800/50 bg-zinc-950 p-1.5 text-left hover:border-cyan-500/40 cursor-pointer"
-                >
-                  <Globe className="h-3 w-3 shrink-0 text-zinc-500" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[10px] font-medium text-zinc-300">
-                      {r.profileName}
-                    </div>
-                    <div className="truncate text-[9px] text-zinc-500">{r.status} · {r.prompt}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="space-y-0.5 max-h-24 overflow-y-auto">
+            {runs.slice(0, 3).map((r) => (
+              <button
+                key={r.runId}
+                type="button"
+                onClick={() => onFocusRun(r)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-[11px] hover:bg-[var(--aside-row-hover)] cursor-pointer"
+              >
+                <span className="truncate font-medium">{r.profileName}</span>
+                <span className="text-[10px] text-[var(--aside-text-dim)] shrink-0">{r.status}</span>
+              </button>
+            ))}
+          </div>
         </div>
       );
     }
@@ -314,8 +443,8 @@ export function TaskSidebar({
   };
 
   const renderTaskRow = (task: TaskItem) => {
-    const project = projects.find((p) => p.id === task.projectId);
     const isRenaming = renamingId === task.id;
+    const py = density === "compact" ? "py-1.5" : "py-2.5";
 
     return (
       <div
@@ -333,12 +462,12 @@ export function TaskSidebar({
           e.preventDefault();
           setContextMenu({ task, x: e.clientX, y: e.clientY });
         }}
-        className="group flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-2.5 py-1.5 text-left transition-colors cursor-pointer hover:border-zinc-700 hover:bg-zinc-800/60"
+        className={`group flex items-center justify-between gap-2 rounded-lg px-2 ${py} text-left transition-colors cursor-pointer hover:bg-[var(--aside-row-hover)]`}
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             {task.unread && (
-              <span className="h-2 w-2 rounded-full bg-cyan-400 shrink-0" title="Unread" />
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" aria-label="Unread" />
             )}
             {isRenaming ? (
               <input
@@ -352,19 +481,29 @@ export function TaskSidebar({
                   if (e.key === "Enter") commitRename(task.id);
                   if (e.key === "Escape") setRenamingId(null);
                 }}
-                className="w-full rounded border border-cyan-500/50 bg-zinc-950 px-1.5 py-0.5 text-xs text-zinc-100"
+                className="w-full rounded border px-1.5 py-0.5 text-xs"
+                style={{
+                  borderColor: "var(--aside-accent)",
+                  backgroundColor: "var(--aside-surface)",
+                }}
               />
             ) : (
-              <span className="truncate text-xs font-medium text-zinc-200">{task.title}</span>
+              <span className="truncate text-[12.5px] font-medium text-[var(--aside-text)]">
+                {task.title}
+              </span>
             )}
-            {task.pinned && !isRenaming && <Pin className="h-3 w-3 text-amber-400 shrink-0" />}
+            {task.pinned && !isRenaming && <Pin className="h-3 w-3 text-amber-500 shrink-0" />}
           </div>
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <Badge tone={STATUS_BADGE_TONES[task.archived ? "archived" : task.status]} className="text-[9px] px-1.5 py-0">
-              {task.archived ? "archived" : task.status}
-            </Badge>
-            {project && <span className="truncate text-[9px] text-zinc-500">· {project.name}</span>}
-          </div>
+          {density === "comfortable" && (
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <Badge
+                tone={STATUS_BADGE_TONES[task.archived ? "archived" : task.status]}
+                className="text-[9px] px-1.5 py-0"
+              >
+                {task.archived ? "archived" : task.status}
+              </Badge>
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -373,8 +512,8 @@ export function TaskSidebar({
             const rect = e.currentTarget.getBoundingClientRect();
             setContextMenu({ task, x: rect.left, y: rect.bottom + 4 });
           }}
-          className="h-6 w-6 rounded-md text-zinc-500 opacity-0 group-hover:opacity-100 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer flex items-center justify-center"
-          title="Task actions"
+          aria-label={`Actions for ${task.title}`}
+          className="h-6 w-6 rounded-md text-[var(--aside-text-dim)] opacity-0 group-hover:opacity-100 hover:bg-[var(--aside-pill-active)] hover:text-[var(--aside-text)] cursor-pointer flex items-center justify-center"
         >
           <MoreHorizontal className="h-3.5 w-3.5" />
         </button>
@@ -383,9 +522,90 @@ export function TaskSidebar({
   };
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-zinc-800/50 bg-zinc-950/80 backdrop-blur-md z-10 overflow-y-auto">
-      {sidebarOrder.map((sec) => renderSection(sec))}
+    <aside
+      aria-label="Tasks sidebar"
+      className="relative flex h-full w-56 shrink-0 flex-col border-r z-10"
+      style={{
+        backgroundColor: "var(--aside-sidebar-bg)",
+        borderColor: "var(--aside-border)",
+        color: "var(--aside-text)",
+      }}
+    >
+      <div className="flex flex-1 flex-col overflow-y-auto">
+        {sidebarOrder.map((sec) => renderSection(sec))}
+      </div>
 
+      {/* Bottom Workspace Switcher pill + Search icon (matches Screenshot 2 & 5) */}
+      <div
+        className="relative flex items-center justify-between gap-2 px-2.5 py-2 border-t shrink-0"
+        style={{ borderColor: "var(--aside-border)" }}
+      >
+        <button
+          type="button"
+          onClick={() => setWorkspaceOpen((o) => !o)}
+          aria-label="Switch workspace"
+          aria-expanded={workspaceOpen}
+          aria-haspopup="menu"
+          className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold hover:bg-[var(--aside-row-hover)] cursor-pointer transition-colors"
+          style={{ backgroundColor: "var(--aside-track-bg)" }}
+        >
+          <span>{workspaceName.charAt(0).toUpperCase()}</span>
+          <ChevronDown className="h-3 w-3 text-[var(--aside-text-muted)]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSearchOpen((o) => !o)}
+          aria-label="Toggle task search"
+          aria-pressed={searchOpen}
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
+        >
+          <Search className="h-3.5 w-3.5" />
+        </button>
+
+        {workspaceOpen && (
+          <>
+            <div className="fixed inset-0 z-[55]" onClick={() => setWorkspaceOpen(false)} />
+            <div
+              role="menu"
+              aria-label="Workspace switcher"
+              className="absolute bottom-11 left-2 z-[60] w-52 aside-popover py-1.5 text-[12px]"
+              style={{ color: "var(--aside-text)" }}
+            >
+              <div className="px-3 py-1 text-[10.5px] font-medium text-[var(--aside-text-dim)]">
+                Workspace
+              </div>
+              <div className="flex items-center justify-between px-3 py-1.5 font-medium">
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold"
+                    style={{ backgroundColor: "var(--aside-track-bg)" }}
+                  >
+                    {workspaceName.charAt(0).toUpperCase()}
+                  </span>
+                  {workspaceName}
+                </span>
+                <Check className="h-3.5 w-3.5" />
+              </div>
+              <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setWorkspaceOpen(false);
+                  onOpenSettings?.();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+              >
+                <Settings className="h-3.5 w-3.5 text-[var(--aside-text-muted)]" />
+                Settings
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Right-click context menu */}
       {contextMenu && (
         <div
           className="fixed inset-0 z-[75]"
@@ -396,97 +616,93 @@ export function TaskSidebar({
           }}
         >
           <div
-            className="fixed w-52 rounded-xl border border-zinc-800 bg-zinc-950/95 p-1.5 shadow-2xl text-xs text-zinc-200"
+            role="menu"
+            className="fixed w-52 aside-popover p-1.5 text-xs"
             style={{
               left: Math.min(contextMenu.x, window.innerWidth - 220),
               top: Math.min(contextMenu.y, window.innerHeight - 280),
+              color: "var(--aside-text)",
             }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              role="menuitem"
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
               onClick={() => {
                 onPinTask(contextMenu.task.id);
                 setContextMenu(null);
               }}
             >
-              <Pin className="h-3.5 w-3.5 text-amber-400" />
+              <Pin className="h-3.5 w-3.5 text-amber-500" />
               {contextMenu.task.pinned ? "Unpin" : "Pin"}
             </button>
             <button
+              role="menuitem"
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
               onClick={() => {
                 startRename(contextMenu.task);
                 setContextMenu(null);
               }}
             >
-              <Pencil className="h-3.5 w-3.5 text-cyan-400" />
+              <Pencil className="h-3.5 w-3.5 text-blue-500" />
               Rename
             </button>
             <button
+              role="menuitem"
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
               onClick={() => {
                 onToggleUnread(contextMenu.task.id);
                 setContextMenu(null);
               }}
             >
-              <MailOpen className="h-3.5 w-3.5 text-zinc-400" />
+              <MailOpen className="h-3.5 w-3.5 text-[var(--aside-text-muted)]" />
               {contextMenu.task.unread ? "Mark as read" : "Mark as unread"}
             </button>
 
             {projects.length > 0 && (
               <>
-                <div className="my-1 border-t border-zinc-800" />
-                <div className="px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-zinc-500">
+                <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
+                <div className="px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-[var(--aside-text-dim)]">
                   Move to project
                 </div>
                 {projects.map((p) => (
                   <button
                     key={p.id}
+                    role="menuitem"
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 hover:bg-zinc-800 cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 hover:bg-[var(--aside-row-hover)] cursor-pointer"
                     onClick={() => {
                       onMoveToProject(contextMenu.task.id, p.id);
                       setContextMenu(null);
                     }}
                   >
-                    <Folder className="h-3 w-3 text-cyan-400" />
+                    <Folder className="h-3 w-3 text-blue-500" />
                     <span className="truncate">{p.name}</span>
                   </button>
                 ))}
-                {contextMenu.task.projectId && (
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-zinc-400 hover:bg-zinc-800 cursor-pointer"
-                    onClick={() => {
-                      onMoveToProject(contextMenu.task.id, null);
-                      setContextMenu(null);
-                    }}
-                  >
-                    Remove from project
-                  </button>
-                )}
               </>
             )}
 
-            <div className="my-1 border-t border-zinc-800" />
+            <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
             <button
+              role="menuitem"
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
               onClick={() => {
                 onArchiveTask(contextMenu.task.id);
                 setContextMenu(null);
               }}
             >
-              <Archive className="h-3.5 w-3.5 text-zinc-400" />
+              <Archive className="h-3.5 w-3.5 text-[var(--aside-text-muted)]" />
               {contextMenu.task.archived ? "Unarchive" : "Archive"}
             </button>
             <button
+              role="menuitem"
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-rose-300 hover:bg-rose-500/10 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-rose-600 hover:bg-rose-500/10 cursor-pointer"
               onClick={() => {
                 onDeleteTask(contextMenu.task.id);
                 setContextMenu(null);

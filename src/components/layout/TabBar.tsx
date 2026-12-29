@@ -184,8 +184,9 @@ export function TabBar({
       <button
         type="button"
         onClick={onOpenSettings}
-        title="Profile & Settings"
-        aria-label="Profile and Settings"
+        title="Profiles & Browser Menu"
+        aria-label="Profiles and Browser Menu"
+        aria-haspopup="menu"
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--aside-text)] text-[var(--aside-surface)] cursor-pointer hover:opacity-85 transition-opacity"
       >
         <User className="h-3.5 w-3.5" />
