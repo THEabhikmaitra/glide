@@ -6,10 +6,12 @@ import {
   type ProfileLaunchConfig,
 } from "./profile_runner.js";
 import {
+  cancelRun,
   executeNewTask,
   replayWorkflow,
   type ExecuteTaskPayload,
   type ReplayWorkflowPayload,
+  type TaskFrameEmitter,
   type TaskLogEmitter,
 } from "./replay_engine.js";
 
@@ -137,6 +139,29 @@ const emitLog: TaskLogEmitter = (runId, level, source, message) => {
   });
 };
 
+const emitFrame: TaskFrameEmitter = (
+  runId,
+  imageBase64,
+  url,
+  cursorX,
+  cursorY,
+  action,
+) => {
+  writeStdoutJson({
+    jsonrpc: "2.0",
+    method: "task/frame",
+    params: {
+      runId,
+      timestamp: new Date().toISOString(),
+      imageBase64,
+      url,
+      cursorX,
+      cursorY,
+      action: action ?? "",
+    },
+  });
+};
+
 async function handleHostRequest(msg: JsonRpcMessage): Promise<void> {
   const id = msg.id ?? null;
   const method = msg.method ?? "";
@@ -150,7 +175,13 @@ async function handleHostRequest(msg: JsonRpcMessage): Promise<void> {
           params as unknown as ExecuteTaskPayload,
           sendHostRpc,
           emitLog,
+          emitFrame,
         );
+        break;
+      }
+      case "task/cancel": {
+        const runId = typeof params.runId === "string" ? params.runId : undefined;
+        result = cancelRun(runId);
         break;
       }
       case "workflow/replay": {
@@ -158,6 +189,7 @@ async function handleHostRequest(msg: JsonRpcMessage): Promise<void> {
           params as unknown as ReplayWorkflowPayload,
           sendHostRpc,
           emitLog,
+          emitFrame,
         );
         break;
       }

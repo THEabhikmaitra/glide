@@ -20,6 +20,106 @@ export type TaskLogEmitter = (
   message: string,
 ) => void;
 
+export type TaskFrameEmitter = (
+  runId: string,
+  imageBase64: string,
+  url: string,
+  cursorX: number,
+  cursorY: number,
+  action?: string,
+) => void;
+
+interface ActiveRunEntry {
+  cancelled: boolean;
+  controller: AbortController;
+  close?: () => Promise<void>;
+}
+
+const activeRuns = new Map<string, ActiveRunEntry>();
+
+class TaskCancelledError extends Error {
+  constructor(message = "Task cancelled by user.") {
+    super(message);
+    this.name = "TaskCancelledError";
+  }
+}
+
+export function cancelRun(runId?: string): { cancelled: boolean; runIds: string[] } {
+  const targets = runId && runId.trim()
+    ? (activeRuns.has(runId.trim()) ? [runId.trim()] : [])
+    : Array.from(activeRuns.keys());
+
+  for (const id of targets) {
+    const entry = activeRuns.get(id);
+    if (!entry) continue;
+    entry.cancelled = true;
+    entry.controller.abort();
+    if (entry.close) {
+      void entry.close().catch(() => {});
+    }
+  }
+  return { cancelled: targets.length > 0, runIds: targets };
+}
+
+function throwIfCancelled(runId: string): void {
+  if (activeRuns.get(runId)?.cancelled) {
+    throw new TaskCancelledError();
+  }
+}
+
+function startFrameStreamer(
+  page: Page,
+  runId: string,
+  emitFrame: TaskFrameEmitter | undefined,
+  getAction: () => string,
+): () => void {
+  if (!emitFrame) return () => {};
+  let stopped = false;
+  let inFlight = false;
+  let tick = 0;
+
+  const waypoints = [
+    { x: 24, y: 32 },
+    { x: 58, y: 26 },
+    { x: 46, y: 54 },
+    { x: 72, y: 62 },
+    { x: 30, y: 68 },
+    { x: 52, y: 38 },
+  ];
+
+  const captureOnce = async () => {
+    if (stopped || inFlight || activeRuns.get(runId)?.cancelled) return;
+    inFlight = true;
+    try {
+      const buf = await page.screenshot({
+        type: "jpeg",
+        quality: 45,
+        timeout: 2_500,
+      });
+      if (!stopped && !activeRuns.get(runId)?.cancelled) {
+        const pt = waypoints[tick % waypoints.length];
+        tick++;
+        emitFrame(runId, buf.toString("base64"), page.url(), pt.x, pt.y, getAction());
+      }
+    } catch {
+      // Page may be navigating or closing; skip frame.
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  void captureOnce();
+  const timer = setInterval(() => {
+    void captureOnce();
+  }, 1_100);
+  timer.unref?.();
+
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
+
 export type SafetyMode = "autonomous" | "guard";
 
 export interface ExecutionOptions {
@@ -227,10 +327,18 @@ export async function executeNewTask(
   payload: ExecuteTaskPayload,
   callHost: HostRpcCaller,
   emitLog: TaskLogEmitter,
+  emitFrame?: TaskFrameEmitter,
 ): Promise<TaskExecutionResult> {
   const startedAt = Date.now();
   const { runId, executablePath, profile, task, llm } = payload;
   const sniffer = new NetworkSniffer();
+  const runEntry: ActiveRunEntry = {
+    cancelled: false,
+    controller: new AbortController(),
+  };
+  activeRuns.set(runId, runEntry);
+  let currentAction = `Opening ${task.startUrl}`;
+  let stopFrames = () => {};
 
   emitLog(
     runId,
@@ -242,6 +350,13 @@ export async function executeNewTask(
     ...profile,
     adBlock: payload.options?.adBlock ?? profile.adBlock ?? true,
   });
+  runEntry.close = () => launched.close();
+  if (runEntry.cancelled) {
+    await launched.close().catch(() => {});
+    activeRuns.delete(runId);
+    throw new TaskCancelledError();
+  }
+  stopFrames = startFrameStreamer(launched.page, runId, emitFrame, () => currentAction);
   const health = await runPreFlightHealthCheck(launched.page, profile.proxyUrl);
   emitLog(
     runId,
@@ -279,6 +394,8 @@ export async function executeNewTask(
     let lastError: string | undefined;
 
     for (let stepIdx = 0; stepIdx < MAX_MULTI_TURN_STEPS; stepIdx++) {
+      throwIfCancelled(runId);
+      currentAction = `Observing step ${stepIdx + 1}/${MAX_MULTI_TURN_STEPS}`;
       emitLog(
         runId,
         "info",
@@ -286,6 +403,7 @@ export async function executeNewTask(
         `Step ${stepIdx + 1}/${MAX_MULTI_TURN_STEPS}: observing locator('body').ariaSnapshot()`,
       );
       const ariaYaml = await captureAriaSnapshot(launched.page);
+      throwIfCancelled(runId);
       if (payload.options?.captchaHandoff !== false) {
         await assertNoChallengeOrExportHandoff(ariaYaml, profile, launched, {
           runId,
@@ -314,6 +432,7 @@ export async function executeNewTask(
         "llm",
         `Planning step ${stepIdx + 1} via ${llm.provider}/${llm.model}`,
       );
+      currentAction = `Planning step ${stepIdx + 1} (${llm.model})`;
       const step = await generateNextAgentStep(llm, {
         prompt: task.prompt,
         currentUrl: launched.page.url(),
@@ -324,7 +443,10 @@ export async function executeNewTask(
         previousSteps: stepSummaries,
         memoryContext: payload.memoryContext,
         previousError: lastError,
+        signal: runEntry.controller.signal,
       });
+      throwIfCancelled(runId);
+      currentAction = step.summary;
 
       totalTokens += step.tokensUsed;
       if (step.modelFallbackNotice) {
@@ -371,8 +493,11 @@ export async function executeNewTask(
           break;
         }
       } catch (stepErr) {
-        if (stepErr instanceof HitlDeniedError) {
+        if (stepErr instanceof HitlDeniedError || stepErr instanceof TaskCancelledError) {
           throw stepErr;
+        }
+        if (runEntry.cancelled) {
+          throw new TaskCancelledError();
         }
         lastError = stepErr instanceof Error ? stepErr.message : String(stepErr);
         emitLog(
@@ -429,8 +554,10 @@ export async function executeNewTask(
       workflowId: null,
     };
   } finally {
+    stopFrames();
     sniffer.detach();
-    await launched.close();
+    activeRuns.delete(runId);
+    await launched.close().catch(() => {});
   }
 }
 
@@ -438,9 +565,17 @@ export async function replayWorkflow(
   payload: ReplayWorkflowPayload,
   callHost: HostRpcCaller,
   emitLog: TaskLogEmitter,
+  emitFrame?: TaskFrameEmitter,
 ): Promise<TaskExecutionResult> {
   const startedAt = Date.now();
   const { runId, executablePath, mode, profile, workflow, llm } = payload;
+  const runEntry: ActiveRunEntry = {
+    cancelled: false,
+    controller: new AbortController(),
+  };
+  activeRuns.set(runId, runEntry);
+  let currentAction = `Replaying '${workflow.name}'`;
+  let stopFrames = () => {};
 
   // 1. Direct 0-token XHR/GraphQL API replay (with live profile cookies if needed)
   if ((mode === "api" || mode === "auto") && workflow.capturedApiJson) {
@@ -526,6 +661,13 @@ export async function replayWorkflow(
     ...profile,
     adBlock: payload.options?.adBlock ?? profile.adBlock ?? true,
   });
+  runEntry.close = () => launched.close();
+  if (runEntry.cancelled) {
+    await launched.close().catch(() => {});
+    activeRuns.delete(runId);
+    throw new TaskCancelledError();
+  }
+  stopFrames = startFrameStreamer(launched.page, runId, emitFrame, () => currentAction);
   const health = await runPreFlightHealthCheck(launched.page, profile.proxyUrl);
   emitLog(
     runId,
@@ -737,7 +879,9 @@ export async function replayWorkflow(
       workflowId: workflow.id,
     };
   } finally {
+    stopFrames();
     sniffer.detach();
-    await launched.close();
+    activeRuns.delete(runId);
+    await launched.close().catch(() => {});
   }
 }

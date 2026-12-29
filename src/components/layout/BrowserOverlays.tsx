@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { Badge, Button, Modal } from "@/components/ui";
-import type { BotRunRecord, TaskLogEvent } from "@/lib/tauri-bridge";
+import type { BotRunRecord, TaskFrameEvent, TaskLogEvent } from "@/lib/tauri-bridge";
 
 /* ---------------- Colorful Agent Cursor Palette ---------------- */
 
@@ -41,22 +41,27 @@ function cursorThemeFor(seed: string) {
 function AgentCursorViewport({
   run,
   logs,
+  frame,
   compact = false,
 }: {
   run: BotRunRecord;
   logs: TaskLogEvent[];
+  frame?: TaskFrameEvent;
   compact?: boolean;
 }) {
   const runLogs = logs.filter((l) => l.runId === run.runId);
   const latestLog = runLogs[runLogs.length - 1];
   const theme = cursorThemeFor(run.runId);
   const stepIdx = runLogs.length % CURSOR_WAYPOINTS.length;
-  const point = CURSOR_WAYPOINTS[stepIdx];
+  const fallbackPoint = CURSOR_WAYPOINTS[stepIdx];
+  const point = frame
+    ? { x: Math.min(92, Math.max(4, frame.cursorX)), y: Math.min(82, Math.max(18, frame.cursorY)) }
+    : fallbackPoint;
   const isRunning = run.status === "running";
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border ${compact ? "h-32" : "h-40"}`}
+      className={`relative overflow-hidden rounded-xl border ${compact ? "h-36" : "h-44"}`}
       style={{
         borderColor: "var(--aside-border)",
         background:
@@ -65,7 +70,7 @@ function AgentCursorViewport({
     >
       {/* Mini browser chrome */}
       <div
-        className="flex items-center justify-between gap-2 border-b px-2.5 py-1 text-[10px]"
+        className="relative z-10 flex items-center justify-between gap-2 border-b px-2.5 py-1 text-[10px]"
         style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-surface)" }}
       >
         <div className="flex items-center gap-1 shrink-0">
@@ -74,7 +79,7 @@ function AgentCursorViewport({
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
         </div>
         <span className="truncate font-mono text-[var(--aside-text-muted)]">
-          {run.profileName} · {run.model}
+          {frame?.url || `${run.profileName} · ${run.model}`}
         </span>
         <span
           className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
@@ -85,24 +90,32 @@ function AgentCursorViewport({
                 : "bg-rose-500/15 text-rose-600"
           }`}
         >
-          {isRunning ? "LIVE" : run.status.toUpperCase()}
+          {isRunning ? (frame ? "LIVE CDP" : "LIVE") : run.status.toUpperCase()}
         </span>
       </div>
 
-      {/* Subtle simulated page skeleton bars */}
-      <div className="p-3 space-y-2 opacity-50 pointer-events-none">
-        <div className="h-2 w-2/5 rounded-full" style={{ backgroundColor: "var(--aside-border-strong)" }} />
-        <div className="h-1.5 w-4/5 rounded-full" style={{ backgroundColor: "var(--aside-border)" }} />
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
-          <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
-          <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+      {/* Real streamed Patchright JPEG viewport frame (falls back to skeleton until 1st frame arrives) */}
+      {frame?.imageBase64 ? (
+        <img
+          src={`data:image/jpeg;base64,${frame.imageBase64}`}
+          alt={`Live viewport preview for ${run.profileName}`}
+          className="h-full w-full object-cover object-top select-none"
+        />
+      ) : (
+        <div className="p-3 space-y-2 opacity-50 pointer-events-none">
+          <div className="h-2 w-2/5 rounded-full" style={{ backgroundColor: "var(--aside-border-strong)" }} />
+          <div className="h-1.5 w-4/5 rounded-full" style={{ backgroundColor: "var(--aside-border)" }} />
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+            <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+            <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Colorful animated agent cursor + click ripple */}
       <div
-        className="pointer-events-none absolute transition-all duration-500 ease-out"
+        className="pointer-events-none absolute z-10 transition-all duration-500 ease-out"
         style={{ left: `${point.x}%`, top: `${point.y}%` }}
       >
         {isRunning && (
@@ -135,14 +148,14 @@ function AgentCursorViewport({
 
       {/* Live action ticker */}
       <div
-        className="absolute inset-x-0 bottom-0 border-t px-2.5 py-1 font-mono text-[9.5px] truncate backdrop-blur-sm"
+        className="absolute inset-x-0 bottom-0 z-10 border-t px-2.5 py-1 font-mono text-[9.5px] truncate backdrop-blur-sm"
         style={{
           borderColor: "var(--aside-border)",
-          backgroundColor: "color-mix(in srgb, var(--aside-surface) 88%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--aside-surface) 90%, transparent)",
           color: "var(--aside-text-muted)",
         }}
       >
-        {latestLog ? `[${latestLog.source}] ${latestLog.message}` : run.prompt}
+        {frame?.action || (latestLog ? `[${latestLog.source}] ${latestLog.message}` : run.prompt)}
       </div>
     </div>
   );
@@ -153,11 +166,13 @@ function AgentCursorViewport({
 export function AgentLivePreviewDock({
   runs,
   logs,
+  frames,
   onExpand,
   onFocusRun,
 }: {
   runs: BotRunRecord[];
   logs: TaskLogEvent[];
+  frames: Record<string, TaskFrameEvent>;
   onExpand: () => void;
   onFocusRun: (run: BotRunRecord) => void;
 }) {
@@ -202,7 +217,7 @@ export function AgentLivePreviewDock({
         onClick={() => onFocusRun(activeRun)}
         className="block w-full text-left cursor-pointer"
       >
-        <AgentCursorViewport run={activeRun} logs={logs} compact />
+        <AgentCursorViewport run={activeRun} logs={logs} frame={frames[activeRun.runId]} compact />
       </button>
     </div>
   );
@@ -674,6 +689,7 @@ interface AgentActivityModalProps {
   onClose: () => void;
   runs: BotRunRecord[];
   logs: TaskLogEvent[];
+  frames: Record<string, TaskFrameEvent>;
   onFocusRun: (run: BotRunRecord) => void;
 }
 
@@ -682,6 +698,7 @@ export function AgentActivityModal({
   onClose,
   runs,
   logs,
+  frames,
   onFocusRun,
 }: AgentActivityModalProps) {
   return (
@@ -689,7 +706,7 @@ export function AgentActivityModal({
       open={open}
       onClose={onClose}
       title="Agent Activity & Live Previews"
-      description="Watch real-time colorful agent cursors and live logs across concurrent Glide runs."
+      description="Watch real-time viewport frames, colorful agent cursors, and live logs across concurrent Glide runs."
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -710,7 +727,7 @@ export function AgentActivityModal({
               key={run.runId}
               className="aside-group-card p-3 space-y-2.5 text-xs"
             >
-              <AgentCursorViewport run={run} logs={logs} />
+              <AgentCursorViewport run={run} logs={logs} frame={frames[run.runId]} />
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold truncate">
                   <Activity

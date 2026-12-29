@@ -327,6 +327,34 @@ pub struct GlideMetrics {
     pub total_profiles: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRecord {
+    pub id: String,
+    pub title: String,
+    pub prompt: String,
+    pub status: String,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub unread: bool,
+    #[serde(default)]
+    pub archived: bool,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub folder_path: Option<String>,
+    #[serde(default)]
+    pub permission_mode: Option<String>,
+    #[serde(default)]
+    pub effort_mode: Option<String>,
+    #[serde(default)]
+    pub incognito: bool,
+    pub updated_at: String,
+    #[serde(default)]
+    pub messages: Vec<serde_json::Value>,
+}
+
 pub struct Database {
     conn: Mutex<Connection>,
     data_dir: PathBuf,
@@ -500,6 +528,24 @@ impl Database {
                 title TEXT NOT NULL,
                 url TEXT NOT NULL,
                 visited_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tasks (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                pinned INTEGER NOT NULL DEFAULT 0,
+                unread INTEGER NOT NULL DEFAULT 0,
+                archived INTEGER NOT NULL DEFAULT 0,
+                project_id TEXT,
+                folder_path TEXT,
+                permission_mode TEXT,
+                effort_mode TEXT,
+                incognito INTEGER NOT NULL DEFAULT 0,
+                messages_json TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT NOT NULL,
+                created_at TEXT NOT NULL
             );
             ",
         )
@@ -2317,6 +2363,113 @@ impl Database {
         conn.execute("DELETE FROM history_entries", [])
             .map_err(|e| format!("Failed clearing history: {e}"))?;
         Self::append_audit_conn(&conn, "ui", "history_cleared", "history_entries", None)?;
+        Ok(())
+    }
+
+    pub fn list_tasks(&self) -> Result<Vec<TaskRecord>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned")?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, prompt, status, pinned, unread, archived, project_id,
+                        folder_path, permission_mode, effort_mode, incognito, messages_json, updated_at
+                 FROM tasks
+                 ORDER BY pinned DESC, updated_at DESC",
+            )
+            .map_err(|e| format!("Failed preparing tasks query: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                let messages_raw: String = r.get(12)?;
+                let messages = serde_json::from_str(&messages_raw).unwrap_or_default();
+                Ok(TaskRecord {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    prompt: r.get(2)?,
+                    status: r.get(3)?,
+                    pinned: r.get::<_, i64>(4)? != 0,
+                    unread: r.get::<_, i64>(5)? != 0,
+                    archived: r.get::<_, i64>(6)? != 0,
+                    project_id: r.get(7)?,
+                    folder_path: r.get(8)?,
+                    permission_mode: r.get(9)?,
+                    effort_mode: r.get(10)?,
+                    incognito: r.get::<_, i64>(11)? != 0,
+                    updated_at: r.get(13)?,
+                    messages,
+                })
+            })
+            .map_err(|e| format!("Failed mapping tasks: {e}"))?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item.map_err(|e| format!("Task row error: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_task(&self, input: TaskRecord) -> Result<TaskRecord, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned")?;
+        let now = now_iso();
+        let id = if input.id.trim().is_empty() {
+            Uuid::new_v4().to_string()
+        } else {
+            input.id.trim().to_string()
+        };
+        let messages_json = serde_json::to_string(&input.messages)
+            .map_err(|e| format!("Failed serializing task messages: {e}"))?;
+        let updated_at = if input.updated_at.trim().is_empty() {
+            now.clone()
+        } else {
+            input.updated_at.clone()
+        };
+        conn.execute(
+            "INSERT INTO tasks (
+                id, title, prompt, status, pinned, unread, archived, project_id,
+                folder_path, permission_mode, effort_mode, incognito, messages_json,
+                updated_at, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+             ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                prompt = excluded.prompt,
+                status = excluded.status,
+                pinned = excluded.pinned,
+                unread = excluded.unread,
+                archived = excluded.archived,
+                project_id = excluded.project_id,
+                folder_path = excluded.folder_path,
+                permission_mode = excluded.permission_mode,
+                effort_mode = excluded.effort_mode,
+                incognito = excluded.incognito,
+                messages_json = excluded.messages_json,
+                updated_at = excluded.updated_at",
+            params![
+                id,
+                input.title,
+                input.prompt,
+                input.status,
+                if input.pinned { 1 } else { 0 },
+                if input.unread { 1 } else { 0 },
+                if input.archived { 1 } else { 0 },
+                input.project_id,
+                input.folder_path,
+                input.permission_mode,
+                input.effort_mode,
+                if input.incognito { 1 } else { 0 },
+                messages_json,
+                updated_at,
+                now,
+            ],
+        )
+        .map_err(|e| format!("Failed upserting task: {e}"))?;
+        Ok(TaskRecord {
+            id,
+            updated_at,
+            ..input
+        })
+    }
+
+    pub fn delete_task(&self, id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned")?;
+        conn.execute("DELETE FROM tasks WHERE id = ?1", params![id.trim()])
+            .map_err(|e| format!("Failed deleting task: {e}"))?;
         Ok(())
     }
 }

@@ -208,6 +208,7 @@ export interface SyncImportSummary {
   workflowsMerged: number;
   credentialsMerged: number;
   memoriesMerged: number;
+  tasksMerged?: number;
 }
 
 export interface RunTaskInput {
@@ -239,6 +240,39 @@ export interface TaskLogEvent {
   level: "info" | "warn" | "error" | "success";
   source: "rust" | "sidecar" | "llm" | "network";
   message: string;
+}
+
+export interface TaskFrameEvent {
+  runId: string;
+  timestamp: string;
+  imageBase64: string;
+  url: string;
+  cursorX: number;
+  cursorY: number;
+  action?: string;
+}
+
+export interface SqliteTaskRecord {
+  id: string;
+  title: string;
+  prompt: string;
+  status: "running" | "completed" | "pending" | "archived";
+  pinned: boolean;
+  unread?: boolean;
+  archived?: boolean;
+  projectId?: string | null;
+  folderPath?: string | null;
+  permissionMode?: string | null;
+  effortMode?: string | null;
+  incognito?: boolean;
+  updatedAt: string;
+  messages: Array<{
+    id: string;
+    role: "user" | "assistant" | "system";
+    content: string;
+    timestamp: string;
+    card?: Record<string, unknown>;
+  }>;
 }
 
 export interface BotRunRecord {
@@ -399,6 +433,12 @@ export const tauriBridge = {
 
   // Live Tasks, HITL & Models
   runTask: (input: RunTaskInput) => invoke<TaskRunResult>("run_task", { input }),
+  cancelTask: (runId?: string) =>
+    invoke<unknown>("cancel_task", { runId: runId ?? null }),
+  listTasks: () => invoke<SqliteTaskRecord[]>("list_tasks"),
+  upsertTask: (input: SqliteTaskRecord) =>
+    invoke<SqliteTaskRecord>("upsert_task", { input }),
+  deleteTask: (id: string) => invoke<void>("delete_task", { id }),
   resolveHitlApproval: (approvalId: string, approved: boolean) =>
     invoke<void>("resolve_hitl_approval", { approvalId, approved }),
   listOllamaModels: (endpoint?: string) =>
@@ -489,6 +529,18 @@ export const tauriBridge = {
   clearBrowsingHistory: () => invoke<void>("clear_browsing_history"),
   openUrlInBrowser: (profileId: string, url: string, incognito = false) =>
     invoke<void>("open_url_in_browser", { profileId, url, incognito }),
+  upsertChildWebview: (
+    label: string,
+    url: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) => invoke<string>("upsert_child_webview", { label, url, x, y, width, height }),
+  hideChildWebview: (label: string) =>
+    invoke<void>("hide_child_webview", { label }),
+  closeChildWebview: (label: string) =>
+    invoke<void>("close_child_webview", { label }),
   createWebviewWindow: (label: string, url: string, title?: string) =>
     invoke<string>("create_webview_window", { label, url, title: title ?? null }),
   focusWebviewWindow: (label: string) =>
@@ -513,6 +565,11 @@ export const tauriBridge = {
 
   onTaskLog: (handler: (payload: TaskLogEvent) => void): Promise<UnlistenFn> =>
     listen<TaskLogEvent>("glide://task-log", (e) => handler(e.payload)),
+
+  onTaskFrame: (
+    handler: (payload: TaskFrameEvent) => void,
+  ): Promise<UnlistenFn> =>
+    listen<TaskFrameEvent>("glide://task-frame", (e) => handler(e.payload)),
 
   onTaskCompleted: (
     handler: (payload: TaskRunResult) => void,

@@ -17,7 +17,7 @@ mod vault;
 use crate::db::{
     AppSettings, AuditLog, BookmarkEntry, ByokKeySummary, CredentialSummary, Database,
     GlideMetrics, HandoffRecord, HistoryEntry, MemoryEntry, Profile, Project, SaveByokKeyInput,
-    SaveCredentialInput, TriggerSettings, UpsertProfileInput, UpsertProjectInput,
+    SaveCredentialInput, TaskRecord, TriggerSettings, UpsertProfileInput, UpsertProjectInput,
     UpsertWorkflowInput, Workflow,
 };
 use crate::handoff::ExportHandoffInput;
@@ -78,6 +78,19 @@ pub struct TaskLogEvent {
     pub level: String,
     pub source: String,
     pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFrameEvent {
+    pub run_id: String,
+    pub timestamp: String,
+    pub image_base64: String,
+    pub url: String,
+    pub cursor_x: f64,
+    pub cursor_y: f64,
+    #[serde(default)]
+    pub action: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -598,16 +611,30 @@ impl SidecarBridge {
                     continue;
                 }
 
-                // 2. Notification from sidecar (e.g. task/log)
+                // 2. Notification from sidecar (e.g. task/log, task/frame)
                 if msg.get("id").is_none() {
-                    if let Some("task/log") = msg.get("method").and_then(|m| m.as_str()) {
-                        if let Some(params) = msg.get("params") {
-                            if let Ok(evt) = serde_json::from_value::<TaskLogEvent>(params.clone())
-                            {
-                                if let Some(app) = &state_out.app_handle {
-                                    let _ = app.emit("glide://task-log", evt);
+                    let notif_method = msg.get("method").and_then(|m| m.as_str());
+                    if let Some(params) = msg.get("params") {
+                        match notif_method {
+                            Some("task/log") => {
+                                if let Ok(evt) =
+                                    serde_json::from_value::<TaskLogEvent>(params.clone())
+                                {
+                                    if let Some(app) = &state_out.app_handle {
+                                        let _ = app.emit("glide://task-log", evt);
+                                    }
                                 }
                             }
+                            Some("task/frame") => {
+                                if let Ok(evt) =
+                                    serde_json::from_value::<TaskFrameEvent>(params.clone())
+                                {
+                                    if let Some(app) = &state_out.app_handle {
+                                        let _ = app.emit("glide://task-frame", evt);
+                                    }
+                                }
+                            }
+                            _ => {}
                         }
                     }
                     continue;
@@ -679,6 +706,35 @@ impl SidecarBridge {
 
         rx.await
             .map_err(|_| "Sidecar response channel dropped".to_string())?
+    }
+
+    pub async fn call_if_running(&self, method: &str, params: Value) -> Result<Option<Value>, String> {
+        {
+            let guard = self.proc.lock().await;
+            if guard.is_none() {
+                return Ok(None);
+            }
+        }
+        let id = Uuid::new_v4().to_string();
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().await.insert(id.clone(), tx);
+
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params
+        });
+
+        if let Err(e) = self.send_raw(&req).await {
+            self.pending.lock().await.remove(&id);
+            return Err(e);
+        }
+
+        let val = rx
+            .await
+            .map_err(|_| "Sidecar response channel dropped".to_string())??;
+        Ok(Some(val))
     }
 }
 
@@ -1653,6 +1709,103 @@ fn clear_browsing_history(state: State<'_, Arc<AppState>>) -> Result<(), String>
 }
 
 #[tauri::command]
+fn list_tasks(state: State<'_, Arc<AppState>>) -> Result<Vec<TaskRecord>, String> {
+    state.db.list_tasks()
+}
+
+#[tauri::command]
+fn upsert_task(state: State<'_, Arc<AppState>>, input: TaskRecord) -> Result<TaskRecord, String> {
+    state.db.upsert_task(input)
+}
+
+#[tauri::command]
+fn delete_task(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    state.db.delete_task(&id)
+}
+
+#[tauri::command]
+async fn cancel_task(
+    state: State<'_, Arc<AppState>>,
+    run_id: Option<String>,
+) -> Result<Value, String> {
+    let params = json!({ "runId": run_id });
+    let std_res = state
+        .sidecar
+        .call_if_running("task/cancel", params.clone())
+        .await
+        .ok()
+        .flatten();
+    let hidden_res = state
+        .hidden_sidecar
+        .call_if_running("task/cancel", params)
+        .await
+        .ok()
+        .flatten();
+    Ok(json!({
+        "standard": std_res,
+        "hidden": hidden_res,
+    }))
+}
+
+#[tauri::command]
+async fn upsert_child_webview(
+    app_handle: AppHandle,
+    label: String,
+    url: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<String, String> {
+    let w = width.max(1.0);
+    let h = height.max(1.0);
+    let pos = tauri::LogicalPosition::new(x, y);
+    let size = tauri::LogicalSize::new(w, h);
+    let parsed = url
+        .parse()
+        .map_err(|e| format!("Invalid URL '{url}': {e}"))?;
+
+    if let Some(existing) = app_handle.get_webview(&label) {
+        let _ = existing.set_bounds(tauri::Rect {
+            position: tauri::Position::Logical(pos),
+            size: tauri::Size::Logical(size),
+        });
+        let current = existing.url().ok().map(|u| u.to_string()).unwrap_or_default();
+        if current != url {
+            let _ = existing.navigate(parsed);
+        }
+        let _ = existing.show();
+        return Ok(label);
+    }
+
+    let window = app_handle
+        .get_window("main")
+        .ok_or_else(|| "Main window not available".to_string())?;
+    let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed));
+    window
+        .add_child(builder, pos, size)
+        .map_err(|e| format!("Failed creating embedded child webview '{label}': {e}"))?;
+    Ok(label)
+}
+
+#[tauri::command]
+async fn hide_child_webview(app_handle: AppHandle, label: String) -> Result<(), String> {
+    if let Some(wv) = app_handle.get_webview(&label) {
+        let _ = wv.hide();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn close_child_webview(app_handle: AppHandle, label: String) -> Result<(), String> {
+    if let Some(wv) = app_handle.get_webview(&label) {
+        wv.close()
+            .map_err(|e| format!("Failed closing child webview '{label}': {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn create_webview_window(
     app_handle: AppHandle,
     label: String,
@@ -2067,6 +2220,13 @@ fn main() {
             save_bookmark,
             list_history,
             clear_browsing_history,
+            list_tasks,
+            upsert_task,
+            delete_task,
+            cancel_task,
+            upsert_child_webview,
+            hide_child_webview,
+            close_child_webview,
             create_webview_window,
             focus_webview_window,
             close_webview_window,

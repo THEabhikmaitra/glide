@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
   Folder,
+  KeyRound,
   Mic,
   Send,
   ShieldAlert,
@@ -48,6 +53,11 @@ export interface AskAsidePanelProps {
   onSend: (opts: AskAsideSendOptions) => void;
   onStop: () => void;
   onOpenSettings: () => void;
+  onHitlDecision?: (approvalId: string, approved: boolean) => void;
+  onHandoffAction?: (handoffId: string, action: "resume" | "dismiss") => void;
+  onVaultDecision?: (messageId: string, allowed: boolean) => void;
+  onOpenVault?: () => void;
+  onDraftCopy?: (body: string) => void;
   isRunning: boolean;
   queuedCount: number;
 }
@@ -75,6 +85,11 @@ export function AskAsidePanel({
   onSend,
   onStop,
   onOpenSettings,
+  onHitlDecision,
+  onHandoffAction,
+  onVaultDecision,
+  onOpenVault,
+  onDraftCopy,
   isRunning,
   queuedCount,
 }: AskAsidePanelProps) {
@@ -237,24 +252,180 @@ export function AskAsidePanel({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`rounded-xl border p-3 text-xs whitespace-pre-wrap break-words ${
-                  m.role === "user"
-                    ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-50 ml-6"
-                    : m.role === "system"
-                      ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                      : "border-zinc-800 bg-zinc-900/70 text-zinc-200 mr-4"
-                }`}
-              >
-                <div className="mb-1 flex items-center justify-between text-[10px] opacity-60">
-                  <span className="uppercase font-semibold">{m.role}</span>
-                  <span>{m.timestamp}</span>
-                </div>
-                {m.content}
+            {messages.map((m) => {
+              const card = m.card;
+              return (
+              <div key={m.id} className="space-y-2">
+                {m.content && (
+                  <div
+                    className={`rounded-xl border p-3 text-xs whitespace-pre-wrap break-words ${
+                      m.role === "user"
+                        ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-50 ml-6"
+                        : m.role === "system"
+                          ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                          : "border-zinc-800 bg-zinc-900/70 text-zinc-200 mr-4"
+                    }`}
+                  >
+                    <div className="mb-1 flex items-center justify-between text-[10px] opacity-60">
+                      <span className="uppercase font-semibold">{m.role}</span>
+                      <span>{m.timestamp}</span>
+                    </div>
+                    {m.content}
+                  </div>
+                )}
+
+                {card?.kind === "hitl_approval" && (
+                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
+                        <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+                        Guard Approval Required
+                      </span>
+                      {card.resolved && (
+                        <Badge tone={card.resolved === "approved" ? "emerald" : "rose"}>
+                          {card.resolved}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-amber-100/90">{card.actionSummary}</p>
+                    <p className="truncate font-mono text-[10px] text-amber-200/70">{card.targetUrl}</p>
+                    {card.matchedKeywords.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {card.matchedKeywords.map((kw) => (
+                          <Badge key={kw} tone="amber" className="text-[9px]">
+                            {kw}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                    {!card.resolved && onHitlDecision && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          size="sm"
+                          icon={<Check className="h-3 w-3" />}
+                          onClick={() => onHitlDecision(card.approvalId, true)}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => onHitlDecision(card.approvalId, false)}
+                        >
+                          Deny
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {card?.kind === "vault_access" && (
+                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-200">
+                        <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                        Glide Vault Access
+                      </span>
+                      {card.resolved && (
+                        <Badge tone={card.resolved === "allowed" ? "emerald" : "rose"}>
+                          {card.resolved}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-emerald-100/90">
+                      Domain: <span className="font-mono">{card.domain}</span>
+                      {card.username ? ` · ${card.username}` : ""}
+                    </p>
+                    {!card.resolved && (
+                      <div className="flex items-center gap-2 pt-1">
+                        {onVaultDecision && (
+                          <>
+                            <Button size="sm" onClick={() => onVaultDecision(m.id, true)}>
+                              Allow Blind Autofill
+                            </Button>
+                            <Button size="sm" variant="danger" onClick={() => onVaultDecision(m.id, false)}>
+                              Deny
+                            </Button>
+                          </>
+                        )}
+                        {onOpenVault && (
+                          <Button size="sm" variant="ghost" onClick={onOpenVault}>
+                            Open Vault
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {card?.kind === "handoff" && (
+                  <div className="rounded-xl border border-violet-500/40 bg-violet-500/10 p-3 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-violet-200">
+                        <ExternalLink className="h-3.5 w-3.5 text-violet-400" />
+                        Browser Handoff ({card.reason})
+                      </span>
+                      {card.resolved && (
+                        <Badge tone={card.resolved === "resumed" ? "emerald" : "neutral"}>
+                          {card.resolved}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="truncate font-mono text-[10px] text-violet-200/80">{card.currentUrl}</p>
+                    {!card.resolved && onHandoffAction && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          size="sm"
+                          icon={<ExternalLink className="h-3 w-3" />}
+                          onClick={() => onHandoffAction(card.handoffId, "resume")}
+                        >
+                          Resume Locally
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onHandoffAction(card.handoffId, "dismiss")}
+                        >
+                          Dismiss
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {card?.kind === "draft_preview" && (
+                  <div className="rounded-xl border border-cyan-500/30 bg-zinc-900/90 p-3 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-100">
+                        <FileText className="h-3.5 w-3.5 text-cyan-400" />
+                        {card.title}
+                      </span>
+                      <Badge tone="cyan">{card.status ?? "draft"}</Badge>
+                    </div>
+                    <pre className="whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 text-[11px] text-zinc-200 font-sans">
+                      {card.body}
+                    </pre>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<Copy className="h-3 w-3" />}
+                        onClick={() => {
+                          if (onDraftCopy) {
+                            onDraftCopy(card.body);
+                          } else {
+                            void navigator.clipboard?.writeText(card.body);
+                          }
+                        }}
+                      >
+                        Copy Draft
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

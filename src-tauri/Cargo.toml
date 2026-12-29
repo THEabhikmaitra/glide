@@ -1,6 +1,6 @@
 [package]
 name = "glide"
-version = "0.2.13"
+version = "0.2.14"
 description = "Glide — Autonomous 0-Human AI Browser"
 authors = ["Glide Engineering"]
 edition = "2021"
@@ -9,7 +9,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "unstable"] }
 tauri-plugin-shell = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 serde = { version = "1", features = ["derive"] }

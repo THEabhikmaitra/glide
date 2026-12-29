@@ -1,4 +1,7 @@
-use crate::db::{Database, Profile, SaveCredentialInput, UpsertProfileInput, UpsertWorkflowInput, Workflow};
+use crate::db::{
+    Database, Profile, SaveCredentialInput, TaskRecord, UpsertProfileInput, UpsertWorkflowInput,
+    Workflow,
+};
 use crate::memory;
 use argon2::Argon2;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -28,6 +31,8 @@ struct SyncPlaintextPayload {
     workflows: Vec<Workflow>,
     credentials: Vec<SyncCredentialEntry>,
     memories: Vec<SyncMemoryEntry>,
+    #[serde(default)]
+    tasks: Vec<TaskRecord>,
 }
 
 fn default_sync_access_policy() -> String {
@@ -62,6 +67,7 @@ pub struct SyncImportSummary {
     pub workflows_merged: usize,
     pub credentials_merged: usize,
     pub memories_merged: usize,
+    pub tasks_merged: usize,
 }
 
 fn derive_key(passphrase: &str, salt: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>, String> {
@@ -164,11 +170,14 @@ pub fn export_e2ee_bundle(
         }
     }
 
+    let tasks = db.list_tasks().unwrap_or_default();
+
     let payload = SyncPlaintextPayload {
         profiles,
         workflows,
         credentials: creds,
         memories,
+        tasks,
     };
 
     let mut plain_bytes = Zeroizing::new(
@@ -252,12 +261,18 @@ pub fn import_e2ee_bundle(
         memories_merged += 1;
     }
 
+    let mut tasks_merged = 0;
+    for t in payload.tasks {
+        let _ = db.upsert_task(t)?;
+        tasks_merged += 1;
+    }
+
     let _ = db.append_audit(
         "e2ee_sync",
         "sync_import_vault",
         "bundle",
         Some(&format!(
-            "Merged {profiles_merged} profiles, {workflows_merged} routines, {credentials_merged} creds, {memories_merged} memories"
+            "Merged {profiles_merged} profiles, {workflows_merged} routines, {credentials_merged} creds, {memories_merged} memories, {tasks_merged} tasks"
         )),
     );
 
@@ -266,6 +281,7 @@ pub fn import_e2ee_bundle(
         workflows_merged,
         credentials_merged,
         memories_merged,
+        tasks_merged,
     })
 }
 

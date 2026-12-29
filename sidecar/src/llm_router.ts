@@ -74,6 +74,7 @@ async function createCompletionWithFallback(
   llm: LlmConfig,
   requestedModel: string,
   messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[],
+  signal?: AbortSignal,
 ): Promise<{
   completion: OpenAI.Chat.Completions.ChatCompletion;
   fallbackNotice: string | null;
@@ -85,13 +86,19 @@ async function createCompletionWithFallback(
       : null;
 
   try {
-    const completion = await client.chat.completions.create({
-      model: mappedModel,
-      temperature: 0.1,
-      messages,
-    });
+    const completion = await client.chat.completions.create(
+      {
+        model: mappedModel,
+        temperature: 0.1,
+        messages,
+      },
+      signal ? { signal } : undefined,
+    );
     return { completion, fallbackNotice };
   } catch (err) {
+    if (signal?.aborted) {
+      throw new Error("Task cancelled by user.");
+    }
     const msg = err instanceof Error ? err.message : String(err);
     const isModelRetiredOrMissing =
       /model_not_found|deprecated|retired|decommissioned|does not exist|not found/i.test(msg);
@@ -115,11 +122,14 @@ async function createCompletionWithFallback(
     }
 
     fallbackNotice = `Model '${mappedModel}' failed (${msg.slice(0, 80)}); auto-switched to '${retryModel}'.`;
-    const completion = await client.chat.completions.create({
-      model: retryModel,
-      temperature: 0.1,
-      messages,
-    });
+    const completion = await client.chat.completions.create(
+      {
+        model: retryModel,
+        temperature: 0.1,
+        messages,
+      },
+      signal ? { signal } : undefined,
+    );
     return { completion, fallbackNotice };
   }
 }
@@ -212,6 +222,7 @@ export async function generatePatchrightPlan(
     screenshotBase64?: string;
     memoryContext?: string;
     previousError?: string;
+    signal?: AbortSignal;
   },
 ): Promise<GeneratedActionPlan> {
   const { client, model } = await resolveClientAndModel(llm);
@@ -251,6 +262,7 @@ export async function generatePatchrightPlan(
       { role: "system", content: systemPrompt },
       { role: "user", content: userContent },
     ],
+    params.signal,
   );
 
   const rawText = completion.choices[0]?.message?.content ?? "{}";
@@ -291,6 +303,7 @@ export async function generateNextAgentStep(
     previousSteps: string[];
     memoryContext?: string;
     previousError?: string;
+    signal?: AbortSignal;
   },
 ): Promise<GeneratedAgentStep> {
   const { client, model } = await resolveClientAndModel(llm);
@@ -335,6 +348,7 @@ export async function generateNextAgentStep(
       { role: "system", content: systemPrompt },
       { role: "user", content: userContent },
     ],
+    params.signal,
   );
 
   const rawText = completion.choices[0]?.message?.content ?? "{}";

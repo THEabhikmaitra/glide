@@ -65,6 +65,7 @@ import {
   type HitlRequestEvent,
   type Profile,
   type Project,
+  type TaskFrameEvent,
   type TaskLogEvent,
   type TriggerSettings,
   type UpdateCheckResult,
@@ -141,6 +142,10 @@ export function App() {
   const [metrics, setMetrics] = useState<GlideMetrics>(EMPTY_METRICS);
   const [logs, setLogs] = useState<TaskLogEvent[]>([]);
   const [runs, setRuns] = useState<BotRunRecord[]>([]);
+  const [latestFrames, setLatestFrames] = useState<Record<string, TaskFrameEvent>>({});
+  const activeRunIdRef = useRef<string | null>(null);
+  const activeTaskIdRef = useRef<string | null>(null);
+  const dbTasksHydratedRef = useRef(false);
   const [hitlQueue, setHitlQueue] = useState<HitlRequestEvent[]>([]);
   const [handoffs, setHandoffs] = useState<HandoffRecord[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
@@ -234,8 +239,43 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    activeTaskIdRef.current = activeTaskId;
+  }, [activeTaskId]);
+
+  const persistTask = useCallback((task: TaskItem) => {
+    void tauriBridge
+      .upsertTask({
+        id: task.id,
+        title: task.title,
+        prompt: task.prompt,
+        status: task.status,
+        pinned: task.pinned,
+        unread: task.unread,
+        archived: task.archived,
+        projectId: task.projectId ?? null,
+        folderPath: task.folderPath ?? null,
+        permissionMode: task.permissionMode ?? null,
+        effortMode: task.effortMode ?? null,
+        incognito: task.incognito,
+        updatedAt: task.updatedAt,
+        messages: task.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          timestamp: m.timestamp,
+          card: m.card as unknown as Record<string, unknown> | undefined,
+        })),
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     saveTasks(tasks);
-  }, [tasks]);
+    if (!dbTasksHydratedRef.current) return;
+    for (const t of tasks.slice(0, 5)) {
+      if (!t.incognito) persistTask(t);
+    }
+  }, [tasks, persistTask]);
 
   const setLayoutMode = useCallback((m: LayoutMode) => {
     setLayoutModeState(m);
@@ -305,6 +345,38 @@ export function App() {
       setAppSettings(cfg);
       setProjects(prjs);
       setBookmarks(bms);
+      try {
+        const dbTasks = await tauriBridge.listTasks();
+        if (dbTasks.length > 0) {
+          setTasks(
+            dbTasks.map((t) => ({
+              id: t.id,
+              title: t.title,
+              prompt: t.prompt,
+              status: t.status,
+              pinned: t.pinned,
+              unread: t.unread,
+              archived: t.archived,
+              projectId: t.projectId ?? null,
+              folderPath: t.folderPath ?? null,
+              permissionMode: (t.permissionMode as TaskItem["permissionMode"]) ?? undefined,
+              effortMode: (t.effortMode as TaskItem["effortMode"]) ?? undefined,
+              incognito: t.incognito,
+              updatedAt: t.updatedAt,
+              messages: (t.messages ?? []) as TaskItem["messages"],
+            })),
+          );
+        } else {
+          // One-time migration of legacy localStorage tasks into SQLite
+          const legacy = loadTasks();
+          for (const t of legacy) {
+            if (!t.incognito) persistTask(t);
+          }
+        }
+        dbTasksHydratedRef.current = true;
+      } catch {
+        // Browser preview without Tauri runtime
+      }
       if (!cfg.onboardingCompleted) {
         setOnboardingOpen(true);
       }
@@ -343,6 +415,7 @@ export function App() {
         );
         await register(
           tauriBridge.onTaskStarted((evt) => {
+            activeRunIdRef.current = evt.runId;
             setRuns((prev) => [
               {
                 runId: evt.runId,
@@ -362,6 +435,11 @@ export function App() {
         await register(
           tauriBridge.onTaskLog((evt) => {
             setLogs((prev) => [...prev.slice(-499), evt]);
+          }),
+        );
+        await register(
+          tauriBridge.onTaskFrame((evt) => {
+            setLatestFrames((prev) => ({ ...prev, [evt.runId]: evt }));
           }),
         );
         await register(
@@ -416,11 +494,67 @@ export function App() {
               showToast("HITL approval required.");
             }
             setHitlQueue((prev) => [...prev, evt]);
+            const tid = activeTaskIdRef.current;
+            if (tid) {
+              setTasks((prev) =>
+                prev.map((t) =>
+                  t.id === tid
+                    ? {
+                        ...t,
+                        messages: [
+                          ...t.messages,
+                          {
+                            id: `hitl-${evt.approvalId}`,
+                            role: "system",
+                            content: "",
+                            timestamp: new Date().toLocaleTimeString(),
+                            card: {
+                              kind: "hitl_approval",
+                              approvalId: evt.approvalId,
+                              runId: evt.runId,
+                              actionSummary: evt.actionSummary,
+                              matchedKeywords: evt.matchedKeywords,
+                              targetUrl: evt.targetUrl,
+                            },
+                          },
+                        ],
+                      }
+                    : t,
+                ),
+              );
+            }
           }),
         );
         await register(
           tauriBridge.onHandoffRequested((rec) => {
             setHandoffs((prev) => [rec, ...prev.filter((h) => h.id !== rec.id)]);
+            const tid = activeTaskIdRef.current;
+            if (tid) {
+              setTasks((prev) =>
+                prev.map((t) =>
+                  t.id === tid
+                    ? {
+                        ...t,
+                        messages: [
+                          ...t.messages,
+                          {
+                            id: `handoff-${rec.id}`,
+                            role: "system",
+                            content: "",
+                            timestamp: new Date().toLocaleTimeString(),
+                            card: {
+                              kind: "handoff",
+                              handoffId: rec.id,
+                              reason: rec.reason,
+                              currentUrl: rec.currentUrl,
+                            },
+                          },
+                        ],
+                      }
+                    : t,
+                ),
+              );
+            }
           }),
         );
         await register(
@@ -802,6 +936,8 @@ export function App() {
     stoppedRef.current = true;
     setIsAgentRunning(false);
     setFollowUpQueue([]);
+    const runId = activeRunIdRef.current ?? runs.find((r) => r.status === "running")?.runId;
+    void tauriBridge.cancelTask(runId ?? undefined).catch(() => {});
     if (activeTaskId) {
       setTasks((prev) =>
         prev.map((t) =>
@@ -814,7 +950,9 @@ export function App() {
                   {
                     id: `msg-${Date.now()}-stop`,
                     role: "system",
-                    content: "Run stopped by user.",
+                    content: runId
+                      ? `Sent cancel RPC to sidecar (run ${runId}).`
+                      : "Run stopped by user.",
                     timestamp: new Date().toLocaleTimeString(),
                   },
                 ],
@@ -1160,6 +1298,7 @@ export function App() {
             onDeleteTask={(id) => {
               setTasks((prev) => prev.filter((t) => t.id !== id));
               if (activeTaskId === id) setActiveTaskId(null);
+              void tauriBridge.deleteTask(id).catch(() => {});
             }}
             onMoveToProject={(id, projectId) =>
               setTasks((prev) =>
@@ -1375,7 +1514,22 @@ export function App() {
             )}
             {!showNewTab && isWebTab && activeTabObj && (
               <WebView
+                tabId={activeTabObj.id}
                 src={activeTabObj.url}
+                suspended={
+                  askAsideOpen ||
+                  profileMenuOpen ||
+                  vaultPopoverOpen ||
+                  extensionsPopoverOpen ||
+                  activityModalOpen ||
+                  quickLauncherOpen ||
+                  onboardingOpen ||
+                  activeHitl !== null ||
+                  lassoOpen ||
+                  peekUrl !== null ||
+                  feedbackOpen ||
+                  contextMenu !== null
+                }
                 onTitleChange={(title) =>
                   setTabs((prev) =>
                     prev.map((t) => (t.id === activeTabObj.id ? { ...t, title } : t)),
@@ -1487,6 +1641,58 @@ export function App() {
           setAskAsideOpen(false);
           handleSelectNavTab("settings");
         }}
+        onHitlDecision={(approvalId, approved) => {
+          setHitlQueue((prev) => prev.filter((h) => h.approvalId !== approvalId));
+          setTasks((prev) =>
+            prev.map((t) => ({
+              ...t,
+              messages: t.messages.map((m) =>
+                m.card?.kind === "hitl_approval" && m.card.approvalId === approvalId
+                  ? { ...m, card: { ...m.card, resolved: approved ? "approved" : "denied" } }
+                  : m,
+              ),
+            })),
+          );
+          void tauriBridge.resolveHitlApproval(approvalId, approved).catch(() => {});
+        }}
+        onHandoffAction={(handoffId, action) => {
+          setHandoffs((prev) => prev.filter((h) => h.id !== handoffId));
+          setTasks((prev) =>
+            prev.map((t) => ({
+              ...t,
+              messages: t.messages.map((m) =>
+                m.card?.kind === "handoff" && m.card.handoffId === handoffId
+                  ? { ...m, card: { ...m.card, resolved: action === "resume" ? "resumed" : "dismissed" } }
+                  : m,
+              ),
+            })),
+          );
+          if (action === "resume") {
+            void tauriBridge.resumeHandoff(handoffId).catch(() => {});
+          } else {
+            void tauriBridge.dismissHandoff(handoffId).catch(() => {});
+          }
+        }}
+        onVaultDecision={(messageId, allowed) => {
+          setTasks((prev) =>
+            prev.map((t) => ({
+              ...t,
+              messages: t.messages.map((m) =>
+                m.id === messageId && m.card?.kind === "vault_access"
+                  ? { ...m, card: { ...m.card, resolved: allowed ? "allowed" : "denied" } }
+                  : m,
+              ),
+            })),
+          );
+        }}
+        onOpenVault={() => {
+          setAskAsideOpen(false);
+          handleSelectNavTab("vault");
+        }}
+        onDraftCopy={(body) => {
+          void navigator.clipboard?.writeText(body).catch(() => {});
+          showToast("Copied draft to clipboard.");
+        }}
         isRunning={isAgentRunning}
         queuedCount={followUpQueue.length}
       />
@@ -1580,6 +1786,7 @@ export function App() {
       <AgentLivePreviewDock
         runs={runs}
         logs={logs}
+        frames={latestFrames}
         onExpand={() => setActivityModalOpen(true)}
         onFocusRun={() => {
           setShowNewTab(false);
@@ -1593,6 +1800,7 @@ export function App() {
         onClose={() => setActivityModalOpen(false)}
         runs={runs}
         logs={logs}
+        frames={latestFrames}
         onFocusRun={() => {
           setShowNewTab(false);
           setActiveTab("console");

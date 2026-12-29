@@ -14,11 +14,44 @@ export type SidebarSectionId =
   | "projects"
   | "activity";
 
+export type TaskInteractiveCard =
+  | {
+      kind: "hitl_approval";
+      approvalId: string;
+      runId: string;
+      actionSummary: string;
+      matchedKeywords: string[];
+      targetUrl: string;
+      resolved?: "approved" | "denied";
+    }
+  | {
+      kind: "vault_access";
+      domain: string;
+      username?: string;
+      policy?: string;
+      resolved?: "allowed" | "denied";
+    }
+  | {
+      kind: "handoff";
+      handoffId: string;
+      reason: string;
+      currentUrl: string;
+      resolved?: "resumed" | "dismissed";
+    }
+  | {
+      kind: "draft_preview";
+      title: string;
+      body: string;
+      target?: string;
+      status?: "draft" | "copied" | "sent";
+    };
+
 export interface TaskMessage {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: string;
+  card?: TaskInteractiveCard;
 }
 
 export interface TaskItem {
