@@ -1,6 +1,6 @@
 [package]
 name = "glide"
-version = "0.2.12"
+version = "0.2.13"
 description = "Glide — Autonomous 0-Human AI Browser"
 authors = ["Glide Engineering"]
 edition = "2021"

@@ -13,6 +13,201 @@ import {
 import { Badge, Button, Modal } from "@/components/ui";
 import type { BotRunRecord, TaskLogEvent } from "@/lib/tauri-bridge";
 
+/* ---------------- Colorful Agent Cursor Palette ---------------- */
+
+const CURSOR_THEMES = [
+  { fill: "#2563eb", ring: "rgba(37, 99, 235, 0.35)", pill: "bg-blue-600 text-white" },
+  { fill: "#059669", ring: "rgba(5, 150, 105, 0.35)", pill: "bg-emerald-600 text-white" },
+  { fill: "#7c3aed", ring: "rgba(124, 58, 237, 0.35)", pill: "bg-violet-600 text-white" },
+  { fill: "#ea580c", ring: "rgba(234, 88, 12, 0.35)", pill: "bg-orange-600 text-white" },
+  { fill: "#db2777", ring: "rgba(219, 39, 119, 0.35)", pill: "bg-pink-600 text-white" },
+];
+
+const CURSOR_WAYPOINTS: Array<{ x: number; y: number }> = [
+  { x: 24, y: 34 },
+  { x: 64, y: 28 },
+  { x: 48, y: 58 },
+  { x: 76, y: 66 },
+  { x: 30, y: 72 },
+  { x: 54, y: 40 },
+];
+
+function cursorThemeFor(seed: string) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash += seed.charCodeAt(i);
+  return CURSOR_THEMES[hash % CURSOR_THEMES.length];
+}
+
+function AgentCursorViewport({
+  run,
+  logs,
+  compact = false,
+}: {
+  run: BotRunRecord;
+  logs: TaskLogEvent[];
+  compact?: boolean;
+}) {
+  const runLogs = logs.filter((l) => l.runId === run.runId);
+  const latestLog = runLogs[runLogs.length - 1];
+  const theme = cursorThemeFor(run.runId);
+  const stepIdx = runLogs.length % CURSOR_WAYPOINTS.length;
+  const point = CURSOR_WAYPOINTS[stepIdx];
+  const isRunning = run.status === "running";
+
+  return (
+    <div
+      className={`relative overflow-hidden rounded-xl border ${compact ? "h-32" : "h-40"}`}
+      style={{
+        borderColor: "var(--aside-border)",
+        background:
+          "radial-gradient(circle at 20% 20%, rgba(37,99,235,0.08), transparent 55%), var(--aside-panel)",
+      }}
+    >
+      {/* Mini browser chrome */}
+      <div
+        className="flex items-center justify-between gap-2 border-b px-2.5 py-1 text-[10px]"
+        style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-surface)" }}
+      >
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="h-2 w-2 rounded-full bg-rose-400" />
+          <span className="h-2 w-2 rounded-full bg-amber-400" />
+          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+        </div>
+        <span className="truncate font-mono text-[var(--aside-text-muted)]">
+          {run.profileName} · {run.model}
+        </span>
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+            isRunning
+              ? "bg-blue-500/15 text-blue-600"
+              : run.status === "success"
+                ? "bg-emerald-500/15 text-emerald-600"
+                : "bg-rose-500/15 text-rose-600"
+          }`}
+        >
+          {isRunning ? "LIVE" : run.status.toUpperCase()}
+        </span>
+      </div>
+
+      {/* Subtle simulated page skeleton bars */}
+      <div className="p-3 space-y-2 opacity-50 pointer-events-none">
+        <div className="h-2 w-2/5 rounded-full" style={{ backgroundColor: "var(--aside-border-strong)" }} />
+        <div className="h-1.5 w-4/5 rounded-full" style={{ backgroundColor: "var(--aside-border)" }} />
+        <div className="grid grid-cols-3 gap-2 pt-1">
+          <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+          <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+          <div className="h-10 rounded-lg" style={{ backgroundColor: "var(--aside-border)" }} />
+        </div>
+      </div>
+
+      {/* Colorful animated agent cursor + click ripple */}
+      <div
+        className="pointer-events-none absolute transition-all duration-500 ease-out"
+        style={{ left: `${point.x}%`, top: `${point.y}%` }}
+      >
+        {isRunning && (
+          <span
+            className="absolute -left-2.5 -top-2.5 h-6 w-6 rounded-full animate-ping"
+            style={{ backgroundColor: theme.ring }}
+          />
+        )}
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          className="relative drop-shadow-md"
+          aria-hidden="true"
+        >
+          <path
+            d="M4 3L20 11L13 13.5L10.5 21L4 3Z"
+            fill={theme.fill}
+            stroke="#ffffff"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span
+          className={`absolute left-3.5 top-3.5 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-semibold shadow-sm ${theme.pill}`}
+        >
+          {run.profileName}
+        </span>
+      </div>
+
+      {/* Live action ticker */}
+      <div
+        className="absolute inset-x-0 bottom-0 border-t px-2.5 py-1 font-mono text-[9.5px] truncate backdrop-blur-sm"
+        style={{
+          borderColor: "var(--aside-border)",
+          backgroundColor: "color-mix(in srgb, var(--aside-surface) 88%, transparent)",
+          color: "var(--aside-text-muted)",
+        }}
+      >
+        {latestLog ? `[${latestLog.source}] ${latestLog.message}` : run.prompt}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Floating Live Agent Preview Card ---------------- */
+
+export function AgentLivePreviewDock({
+  runs,
+  logs,
+  onExpand,
+  onFocusRun,
+}: {
+  runs: BotRunRecord[];
+  logs: TaskLogEvent[];
+  onExpand: () => void;
+  onFocusRun: (run: BotRunRecord) => void;
+}) {
+  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
+  const activeRun = runs.find((r) => r.status === "running");
+
+  if (!activeRun || dismissedRunId === activeRun.runId) return null;
+
+  return (
+    <div
+      className="fixed bottom-4 right-4 z-[58] w-72 aside-popover overflow-hidden p-2 space-y-2"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center justify-between px-1">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+          <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
+          Live Agent Preview
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onExpand}
+            aria-label="Expand live agent preview"
+            className="rounded p-1 text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] cursor-pointer"
+          >
+            <Maximize2 className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDismissedRunId(activeRun.runId)}
+            aria-label="Hide live agent preview"
+            className="rounded p-1 text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] cursor-pointer"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onFocusRun(activeRun)}
+        className="block w-full text-left cursor-pointer"
+      >
+        <AgentCursorViewport run={activeRun} logs={logs} compact />
+      </button>
+    </div>
+  );
+}
+
 /* ---------------- Page Right-Click Context Menu ---------------- */
 
 export interface PageContextMenuState {
@@ -66,75 +261,86 @@ export function PageContextMenu({
       }}
     >
       <div
-        className="fixed w-56 rounded-xl border border-zinc-800 bg-zinc-950/95 p-1.5 shadow-2xl backdrop-blur-md text-xs text-zinc-200"
-        style={{ left: Math.max(8, clampedX), top: Math.max(8, clampedY) }}
+        role="menu"
+        className="fixed w-56 aside-popover p-1.5 text-xs"
+        style={{
+          left: Math.max(8, clampedX),
+          top: Math.max(8, clampedY),
+          color: "var(--aside-text)",
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--aside-text-dim)]">
           Capture
         </div>
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onCapture("screen");
             onClose();
           }}
         >
-          <Camera className="h-3.5 w-3.5 text-cyan-400" /> Screen
+          <Camera className="h-3.5 w-3.5 text-blue-500" /> Screen
         </button>
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onCapture("full_page");
             onClose();
           }}
         >
-          <Maximize2 className="h-3.5 w-3.5 text-cyan-400" /> Full page
+          <Maximize2 className="h-3.5 w-3.5 text-blue-500" /> Full page
         </button>
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onCapture("selection");
             onClose();
           }}
         >
-          <Scan className="h-3.5 w-3.5 text-cyan-400" /> Selection
+          <Scan className="h-3.5 w-3.5 text-blue-500" /> Selection
         </button>
 
-        <div className="my-1 border-t border-zinc-800" />
+        <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
 
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onTranslatePage();
             onClose();
           }}
         >
-          <Languages className="h-3.5 w-3.5 text-emerald-400" /> Translate this page
+          <Languages className="h-3.5 w-3.5 text-emerald-500" /> Translate this page
         </button>
 
         {menu.selectedText && (
           <button
+            role="menuitem"
             type="button"
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
             onClick={() => {
               onTranslateSelection(menu.selectedText);
               onClose();
             }}
           >
-            <Languages className="h-3.5 w-3.5 text-emerald-400" /> Translate selected text
+            <Languages className="h-3.5 w-3.5 text-emerald-500" /> Translate selected text
           </button>
         )}
 
-        <div className="my-1 border-t border-zinc-800" />
+        <div className="my-1 border-t" style={{ borderColor: "var(--aside-border)" }} />
 
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onAskAside(
               menu.selectedText
@@ -144,29 +350,31 @@ export function PageContextMenu({
             onClose();
           }}
         >
-          <Sparkles className="h-3.5 w-3.5 text-cyan-400" /> Ask Aside
+          <Sparkles className="h-3.5 w-3.5 text-blue-500" /> Ask Glide
         </button>
 
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onOpenLasso();
             onClose();
           }}
         >
-          <Scan className="h-3.5 w-3.5 text-violet-400" /> Lasso Selection
+          <Scan className="h-3.5 w-3.5 text-violet-500" /> Lasso Selection
         </button>
 
         <button
+          role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-800 cursor-pointer"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--aside-row-hover)] cursor-pointer"
           onClick={() => {
             onCopyUrl();
             onClose();
           }}
         >
-          <Copy className="h-3.5 w-3.5 text-zinc-400" /> Copy current URL
+          <Copy className="h-3.5 w-3.5 text-[var(--aside-text-muted)]" /> Copy current URL
         </button>
       </div>
     </div>
@@ -231,8 +439,8 @@ export function SelectionActionBar({
 
   return (
     <div
-      className="fixed z-[65] flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950/95 px-2 py-1 shadow-2xl backdrop-blur-md"
-      style={{ left: sel.x, top: sel.y }}
+      className="fixed z-[65] flex items-center gap-1 aside-popover px-2 py-1"
+      style={{ left: sel.x, top: sel.y, color: "var(--aside-text)" }}
       onMouseDown={(e) => e.stopPropagation()}
     >
       {actions.map((action) => (
@@ -244,7 +452,7 @@ export function SelectionActionBar({
             setSel(null);
             window.getSelection()?.removeAllRanges();
           }}
-          className="rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-cyan-500/20 hover:text-cyan-200 cursor-pointer whitespace-nowrap"
+          className="rounded-lg px-2 py-1 text-[11px] font-medium hover:bg-[var(--aside-accent-soft)] hover:text-[var(--aside-accent)] cursor-pointer whitespace-nowrap"
         >
           {action}
         </button>
@@ -297,7 +505,7 @@ export function LassoOverlay({ open, onClose, onRunAction }: LassoOverlayProps) 
 
   return (
     <div
-      className="fixed inset-0 z-[80] cursor-crosshair bg-zinc-950/40 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[80] cursor-crosshair bg-black/30 backdrop-blur-[1px]"
       onMouseDown={(e) => {
         if (locked) return;
         setStart({ x: e.clientX, y: e.clientY });
@@ -313,13 +521,14 @@ export function LassoOverlay({ open, onClose, onRunAction }: LassoOverlayProps) 
         }
       }}
     >
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-cyan-500/40 bg-zinc-950/95 px-4 py-2 text-xs text-cyan-200 shadow-2xl">
-        <Scan className="h-4 w-4" />
+      <div className="fixed top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 aside-popover px-4 py-2 text-xs">
+        <Scan className="h-4 w-4 text-blue-500" />
         <span>Drag to lasso a region (Esc to exit)</span>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+          aria-label="Exit lasso"
+          className="rounded-md p-1 hover:bg-[var(--aside-row-hover)] cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -327,16 +536,16 @@ export function LassoOverlay({ open, onClose, onRunAction }: LassoOverlayProps) 
 
       {rect && (
         <div
-          className="fixed rounded-xl border-2 border-dashed border-cyan-400 bg-cyan-500/10"
+          className="fixed rounded-xl border-2 border-dashed border-blue-500 bg-blue-500/10"
           style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
         >
           {locked && (
             <div
-              className="absolute -bottom-11 left-0 flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950/95 p-1.5 shadow-xl"
+              className="absolute -bottom-11 left-0 flex items-center gap-1 aside-popover p-1.5"
               onMouseDown={(e) => e.stopPropagation()}
             >
               <Button size="sm" onClick={() => { onRunAction("ask", rect); onClose(); }}>
-                Ask Aside
+                Ask Glide
               </Button>
               <Button size="sm" variant="secondary" onClick={() => { onRunAction("capture", rect); onClose(); }}>
                 Capture
@@ -355,7 +564,7 @@ export function LassoOverlay({ open, onClose, onRunAction }: LassoOverlayProps) 
   );
 }
 
-/* ---------------- Peek Preview & Mini Aside ---------------- */
+/* ---------------- Peek Preview & Mini Glide ---------------- */
 
 interface PeekModalProps {
   url: string | null;
@@ -379,7 +588,7 @@ export function PeekModal({ url, onClose, onOpenAsTab, onOpenExternal }: PeekMod
           {url && (
             <>
               <Button variant="secondary" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={() => onOpenExternal(url)}>
-                Open in Chromium
+                Open in Browser
               </Button>
               <Button onClick={() => { onOpenAsTab(url); onClose(); }}>
                 Open as Tab
@@ -390,12 +599,12 @@ export function PeekModal({ url, onClose, onOpenAsTab, onOpenExternal }: PeekMod
       }
     >
       {url && (
-        <div className="space-y-3 text-xs text-zinc-300">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 font-mono text-[11px] text-cyan-200 break-all">
+        <div className="space-y-3 text-xs">
+          <div className="rounded-xl border p-4 font-mono text-[11px] break-all" style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}>
             {url}
           </div>
-          <p className="text-zinc-400">
-            Preview links quickly without leaving your current workspace. Click <strong>Open as Tab</strong> to promote it to a full tab, or <strong>Open in Chromium</strong> to launch inside an isolated Patchright profile.
+          <p className="text-[var(--aside-text-muted)]">
+            Preview links quickly without leaving your workspace. Click <strong>Open as Tab</strong> to promote it to a full tab.
           </p>
         </div>
       )}
@@ -421,24 +630,24 @@ export function MiniAsideWindow({
   if (!url) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-[60] w-80 overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950/95 shadow-2xl backdrop-blur-md">
-      <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2">
+    <div className="fixed bottom-4 left-4 z-[60] w-80 overflow-hidden aside-popover">
+      <div className="flex items-center justify-between border-b px-3 py-2" style={{ borderColor: "var(--aside-border)" }}>
         <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-zinc-100">Mini Glide · {title}</div>
-          <div className="truncate font-mono text-[10px] text-zinc-400">{url}</div>
+          <div className="truncate text-xs font-semibold">Mini Glide · {title}</div>
+          <div className="truncate font-mono text-[10px] text-[var(--aside-text-muted)]">{url}</div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
-          aria-label="Close Mini Aside"
+          className="rounded-md p-1 hover:bg-[var(--aside-row-hover)] cursor-pointer"
+          aria-label="Close Mini Glide"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
       <div className="space-y-3 p-3 text-xs">
-        <p className="text-zinc-400">
-          Compact external link window. Promote to a full workspace tab or launch in an isolated browser profile.
+        <p className="text-[var(--aside-text-muted)]">
+          Compact external link window. Promote to a full tab or launch in an isolated profile.
         </p>
         <div className="flex items-center gap-2">
           <Button size="sm" className="flex-1" onClick={() => { onOpenAsTab(url); onClose(); }}>
@@ -458,7 +667,7 @@ export function MiniAsideWindow({
   );
 }
 
-/* ---------------- Expanded Agent Activity Modal ---------------- */
+/* ---------------- Expanded Agent Activity Modal with Live Colorful Cursors ---------------- */
 
 interface AgentActivityModalProps {
   open: boolean;
@@ -479,8 +688,8 @@ export function AgentActivityModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Agent Activity & Background Tabs"
-      description="Monitor active and recent autonomous runs across isolated browser tabs."
+      title="Agent Activity & Live Previews"
+      description="Watch real-time colorful agent cursors and live logs across concurrent Glide runs."
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -488,69 +697,61 @@ export function AgentActivityModal({
       }
     >
       {runs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-500">
-          No active agent tabs right now. Launch a task from <strong>Ask Aside</strong> or <strong>Live Console</strong>.
+        <div
+          className="rounded-xl border border-dashed p-8 text-center text-xs text-[var(--aside-text-muted)]"
+          style={{ borderColor: "var(--aside-border)" }}
+        >
+          No active agent tabs right now. Launch a task from <strong>Ask Glide</strong> or <strong>Live Console</strong>.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-h-[60vh] overflow-y-auto">
-          {runs.map((run) => {
-            const runLogs = logs.filter((l) => l.runId === run.runId).slice(-2);
-            return (
-              <div
-                key={run.runId}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3 space-y-2 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-100 truncate">
-                    <Activity
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        run.status === "running"
-                          ? "text-cyan-400 animate-pulse"
-                          : run.status === "success"
-                            ? "text-emerald-400"
-                            : "text-rose-400"
-                      }`}
-                    />
-                    {run.profileName}
-                  </span>
-                  <Badge
-                    tone={
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 max-h-[62vh] overflow-y-auto">
+          {runs.map((run) => (
+            <div
+              key={run.runId}
+              className="aside-group-card p-3 space-y-2.5 text-xs"
+            >
+              <AgentCursorViewport run={run} logs={logs} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                  <Activity
+                    className={`h-3.5 w-3.5 shrink-0 ${
                       run.status === "running"
-                        ? "cyan"
+                        ? "text-blue-500 animate-pulse"
                         : run.status === "success"
-                          ? "emerald"
-                          : "rose"
-                    }
-                  >
-                    {run.status}
-                  </Badge>
-                </div>
-                <p className="line-clamp-2 text-[11px] text-zinc-300">{run.prompt}</p>
-                {runLogs.length > 0 && (
-                  <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-2 font-mono text-[10px] text-zinc-400 space-y-0.5">
-                    {runLogs.map((l, idx) => (
-                      <div key={idx} className="truncate">
-                        [{l.source}] {l.message}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-[10px] text-zinc-500">
-                  <span>{run.provider} · {run.model}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onFocusRun(run);
-                      onClose();
-                    }}
-                    className="text-cyan-400 hover:text-cyan-300 cursor-pointer font-medium"
-                  >
-                    Inspect →
-                  </button>
-                </div>
+                          ? "text-emerald-500"
+                          : "text-rose-500"
+                    }`}
+                  />
+                  {run.profileName}
+                </span>
+                <Badge
+                  tone={
+                    run.status === "running"
+                      ? "cyan"
+                      : run.status === "success"
+                        ? "emerald"
+                        : "rose"
+                  }
+                >
+                  {run.status}
+                </Badge>
               </div>
-            );
-          })}
+              <p className="line-clamp-2 text-[11px] text-[var(--aside-text-muted)]">{run.prompt}</p>
+              <div className="flex items-center justify-between text-[10px] text-[var(--aside-text-dim)]">
+                <span>{run.provider} · {run.model}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onFocusRun(run);
+                    onClose();
+                  }}
+                  className="text-blue-600 hover:underline cursor-pointer font-medium"
+                >
+                  Open logs →
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </Modal>

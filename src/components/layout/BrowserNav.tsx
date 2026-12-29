@@ -148,8 +148,8 @@ export function BrowserNav({
           <button
             type="button"
             onClick={onToggleAskAside}
-            title="Capabilities & Ask Aside"
-            aria-label="Capabilities and Ask Aside"
+            title="Capabilities & Ask Glide"
+            aria-label="Capabilities and Ask Glide"
             aria-haspopup="menu"
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--aside-text-muted)] hover:bg-[var(--aside-row-hover)] hover:text-[var(--aside-text)] cursor-pointer transition-colors"
           >

@@ -571,7 +571,7 @@ export function ExtensionsPopover({
         >
           <span className="flex items-center gap-2.5">
             <Sparkles className="h-3.5 w-3.5 text-[var(--aside-accent)]" />
-            Ask Aside panel
+            Ask Glide panel
           </span>
           <span className="text-[10.5px] text-[var(--aside-text-dim)]">Ctrl+E</span>
         </button>

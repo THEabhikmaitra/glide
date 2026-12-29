@@ -116,7 +116,7 @@ const VIEW_TITLES: Record<SettingsView, string> = {
   memory: "Memory",
   permissions: "Permissions",
   developers: "Developers",
-  vault_opts: "Aside Vault",
+  vault_opts: "Glide Vault",
   context_awareness: "Context Awareness",
   routines: "Routines",
   channels: "Channels",
@@ -160,7 +160,7 @@ const SIDEBAR_ITEMS: NavEntry[] = [
   { id: "permissions", group: "Agent", label: "Permissions" },
   { id: "developers", group: "Agent", label: "Developers" },
 
-  { id: "vault_opts", group: "Features", label: "Aside Vault" },
+  { id: "vault_opts", group: "Features", label: "Glide Vault" },
   { id: "context_awareness", group: "Features", label: "Context Awareness" },
   { id: "routines", group: "Features", label: "Routines" },
   { id: "channels", group: "Features", label: "Channels" },
@@ -322,6 +322,33 @@ export function SettingsPage({
 
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement | null)?.closest("button, input, select, a")) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = dragOffset.x;
+    const origY = dragOffset.y;
+    setDragging(true);
+    const onMove = (ev: PointerEvent) => {
+      const maxX = Math.max(120, window.innerWidth / 2 - 140);
+      const maxY = Math.max(80, window.innerHeight / 2 - 100);
+      setDragOffset({
+        x: Math.max(-maxX, Math.min(maxX, origX + ev.clientX - startX)),
+        y: Math.max(-maxY, Math.min(maxY, origY + ev.clientY - startY)),
+      });
+    };
+    const onUp = () => {
+      setDragging(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const navigate = (next: SettingsView, resetStack = false) => {
     setBanner(null);
@@ -520,11 +547,14 @@ export function SettingsPage({
   };
 
   return (
-    <div className="flex h-full min-h-[560px] w-full items-center justify-center p-4 sm:p-8">
-      {/* Floating centered Aside-style Settings sheet */}
+    <div className="flex h-full min-h-[560px] w-full items-center justify-center p-4 sm:p-8 overflow-hidden">
+      {/* Movable floating Glide Settings sheet */}
       <div
-        className="aside-sheet relative flex h-[78vh] max-h-[720px] min-h-[520px] w-full max-w-[900px] overflow-hidden"
-        style={{ color: "var(--aside-text)" }}
+        className="aside-sheet relative flex h-[78vh] max-h-[720px] min-h-[520px] w-full max-w-[900px] overflow-hidden transition-shadow"
+        style={{
+          color: "var(--aside-text)",
+          transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
+        }}
       >
         {/* Left Navigation Rail */}
         <aside
@@ -594,8 +624,15 @@ export function SettingsPage({
 
         {/* Right Detail Pane */}
         <section className="flex flex-1 flex-col min-w-0" style={{ backgroundColor: "var(--aside-surface)" }}>
-          {/* Sticky Header Bar with < | > history, centered title, and × close */}
-          <div className="relative flex h-12 shrink-0 items-center justify-between px-4">
+          {/* Sticky draggable header bar with < | > history, centered title, and × close */}
+          <div
+            onPointerDown={startDrag}
+            onDoubleClick={() => setDragOffset({ x: 0, y: 0 })}
+            title="Drag to move · Double-click to re-center"
+            className={`relative flex h-12 shrink-0 items-center justify-between px-4 select-none ${
+              dragging ? "cursor-grabbing" : "cursor-grab"
+            }`}
+          >
             <div
               className="inline-flex items-center rounded-full border p-0.5"
               style={{
@@ -663,9 +700,10 @@ export function SettingsPage({
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      setBanner("To set Glide as default on Windows, open Settings → Apps → Default apps.")
-                    }
+                    onClick={() => {
+                      window.open("ms-settings:defaultapps", "_blank");
+                      setBanner("Opened Windows Default Apps — select Glide to set as default browser.");
+                    }}
                     className="shrink-0 rounded-lg border px-3 py-1 text-[12px] font-medium text-[var(--aside-text)] hover:bg-[var(--aside-row-hover)] cursor-pointer transition-colors"
                     style={{
                       borderColor: "var(--aside-border)",
@@ -843,7 +881,7 @@ export function SettingsPage({
             {/* === ABOUT (drill-down) === */}
             {view === "about" && (
               <GroupedCard>
-                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.12</Badge>} />
+                <ListRow first title="Glide Desktop Browser" subtitle="Local-first autonomous AI browser" right={<Badge tone="cyan">v0.2.13</Badge>} />
                 <ListRow
                   title="Check for Updates"
                   subtitle={`Feed: ${draft.updateFeedUrl || "default"}`}
@@ -938,7 +976,7 @@ export function SettingsPage({
             {view === "shortcuts" && (
               <GroupedCard>
                 {Object.entries({
-                  ask_aside: "Ask Aside side panel",
+                  ask_aside: "Ask Glide side panel",
                   new_task: "New task",
                   toggle_sidebar: "Toggle sidebar",
                   split_side_by_side: "Split side by side",
@@ -1288,18 +1326,41 @@ export function SettingsPage({
                       />
                       {asidePrefs.engineMode === "abp" && (
                         <div className="space-y-3 rounded-xl border p-3.5" style={{ borderColor: "var(--aside-border)", backgroundColor: "var(--aside-panel)" }}>
-                          <Input
-                            label="ABP Server Endpoint"
-                            value={asidePrefs.abpEndpoint}
-                            onChange={(e) =>
-                              onUpdateAsidePrefs({
-                                ...asidePrefs,
-                                abpEndpoint: e.target.value,
-                              })
-                            }
-                            placeholder="http://127.0.0.1:9229"
-                            hint="Freezes JS & rendering after each step for deterministic cold LLM exploration."
-                          />
+                          <div className="flex items-end gap-2">
+                            <div className="flex-1">
+                              <Input
+                                label="ABP Server Endpoint"
+                                value={asidePrefs.abpEndpoint}
+                                onChange={(e) =>
+                                  onUpdateAsidePrefs({
+                                    ...asidePrefs,
+                                    abpEndpoint: e.target.value,
+                                  })
+                                }
+                                placeholder="http://127.0.0.1:9229"
+                                hint="Freezes JS & rendering after each step for deterministic cold LLM exploration."
+                              />
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={async () => {
+                                const url = `${(asidePrefs.abpEndpoint || "http://127.0.0.1:9229").replace(/\/+$/, "")}/health`;
+                                try {
+                                  const resp = await fetch(url);
+                                  setBanner(
+                                    resp.ok
+                                      ? `ABP endpoint reachable (${url}).`
+                                      : `ABP endpoint responded HTTP ${resp.status}.`,
+                                  );
+                                } catch {
+                                  setBanner(`ABP endpoint offline (${url}). Fallback to Patchright is ${asidePrefs.abpFallbackToPatchright ? "ON" : "OFF"}.`);
+                                }
+                              }}
+                            >
+                              Test
+                            </Button>
+                          </div>
                           <label className="flex items-center gap-2 text-xs cursor-pointer">
                             <input
                               type="checkbox"
@@ -1586,7 +1647,7 @@ export function SettingsPage({
                 <ListRow
                   first
                   title="Recall recent activity"
-                  subtitle="Let Ask Aside use relevant open tabs, projects, and task context"
+                  subtitle="Let Ask Glide use relevant open tabs, projects, and task context"
                   right={
                     <input
                       type="checkbox"
@@ -1754,7 +1815,7 @@ export function SettingsPage({
                   />
                 </GroupedCard>
                 <div className="flex flex-wrap gap-2">
-                  {["Summarize", "Translate", "Ask Aside", "Copy"].map((act) => {
+                  {["Summarize", "Translate", "Ask Glide", "Copy"].map((act) => {
                     const active = asidePrefs.selectionActions.includes(act);
                     return (
                       <Button
@@ -1765,7 +1826,7 @@ export function SettingsPage({
                           const next = active
                             ? asidePrefs.selectionActions.filter((a) => a !== act)
                             : [...asidePrefs.selectionActions, act];
-                          onUpdateAsidePrefs({ ...asidePrefs, selectionActions: next.length > 0 ? next : ["Ask Aside"] });
+                          onUpdateAsidePrefs({ ...asidePrefs, selectionActions: next.length > 0 ? next : ["Ask Glide"] });
                         }}
                       >
                         {act}

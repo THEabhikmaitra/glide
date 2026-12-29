@@ -17,6 +17,7 @@ import {
 } from "@/components/layout/AskAsidePanel";
 import {
   AgentActivityModal,
+  AgentLivePreviewDock,
   LassoOverlay,
   MiniAsideWindow,
   PageContextMenu,
@@ -40,6 +41,7 @@ import { VaultTriggersPage } from "@/pages/VaultTriggersPage";
 import {
   loadAsidePrefs,
   loadTasks,
+  matchesShortcut,
   saveAsidePrefs,
   saveTasks,
   type AsidePrefs,
@@ -207,6 +209,10 @@ export function App() {
   const stoppedRef = useRef(false);
   const completionSoundRef = useRef(true);
   completionSoundRef.current = appSettings?.completionSound !== false;
+  const notifyCompleteRef = useRef(true);
+  notifyCompleteRef.current = asidePrefs.notifyOnComplete;
+  const notifyHitlRef = useRef(true);
+  notifyHitlRef.current = asidePrefs.notifyOnHitl;
   const [tabs, setTabs] = useState<Tab[]>([
     { id: "tab-1", title: "Live Console", url: "glide://console", active: true, agent: false },
   ]);
@@ -360,8 +366,11 @@ export function App() {
         );
         await register(
           tauriBridge.onTaskCompleted((res) => {
-            if (completionSoundRef.current) {
+            if (completionSoundRef.current && notifyCompleteRef.current) {
               playCompletionChime();
+            }
+            if (notifyCompleteRef.current) {
+              showToast(res.success ? "Background task completed." : "Background task failed.");
             }
             setRuns((prev) => {
               const idx = prev.findIndex((r) => r.runId === res.runId);
@@ -400,8 +409,11 @@ export function App() {
         );
         await register(
           tauriBridge.onHitlRequest((evt) => {
-            if (completionSoundRef.current) {
+            if (completionSoundRef.current && notifyHitlRef.current) {
               playCompletionChime();
+            }
+            if (notifyHitlRef.current) {
+              showToast("HITL approval required.");
             }
             setHitlQueue((prev) => [...prev, evt]);
           }),
@@ -485,28 +497,34 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (mod && key === "k") {
+      if (matchesShortcut(e, asidePrefs.shortcuts.quick_launcher) || (mod && key === "k")) {
         e.preventDefault();
         setQuickLauncherOpen((open) => !open);
-      } else if (mod && e.shiftKey && key === "e") {
+      } else if (matchesShortcut(e, asidePrefs.shortcuts.new_task)) {
         e.preventDefault();
         startNewTask();
-      } else if (mod && !e.shiftKey && key === "e") {
+      } else if (matchesShortcut(e, asidePrefs.shortcuts.ask_aside)) {
         e.preventDefault();
         setAskAsideOpen((open) => !open);
-      } else if (mod && !e.shiftKey && key === "s") {
+      } else if (matchesShortcut(e, asidePrefs.shortcuts.toggle_sidebar)) {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
           e.preventDefault();
           setSidebarOpen((open) => !open);
         }
-      } else if (mod && e.shiftKey && (e.key === "\\" || e.key === "|")) {
+      } else if (
+        matchesShortcut(e, asidePrefs.shortcuts.split_side_by_side) ||
+        (mod && e.shiftKey && (e.key === "\\" || e.key === "|"))
+      ) {
         e.preventDefault();
         setSplitMode((m) => (m === "side-by-side" ? "none" : "side-by-side"));
-      } else if (mod && e.shiftKey && (e.key === "-" || e.key === "_")) {
+      } else if (
+        matchesShortcut(e, asidePrefs.shortcuts.split_stacked) ||
+        (mod && e.shiftKey && (e.key === "-" || e.key === "_"))
+      ) {
         e.preventDefault();
         setSplitMode((m) => (m === "stacked" ? "none" : "stacked"));
-      } else if (mod && e.shiftKey && key === "c") {
+      } else if (matchesShortcut(e, asidePrefs.shortcuts.copy_url)) {
         const sel = window.getSelection()?.toString();
         if (!sel) {
           e.preventDefault();
@@ -530,7 +548,7 @@ export function App() {
           setActiveProfileId(profiles[idx].id);
           showToast(`Switched profile: ${profiles[idx].name}`);
         }
-      } else if (mod && e.shiftKey && key === "l" && asidePrefs.lassoEnabled) {
+      } else if (asidePrefs.lassoEnabled && matchesShortcut(e, asidePrefs.shortcuts.lasso)) {
         e.preventDefault();
         setLassoOpen((o) => !o);
       }
@@ -549,7 +567,7 @@ export function App() {
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("click", onClickLink, true);
     };
-  }, [asidePrefs.lassoEnabled, asidePrefs.peekEnabled, copyCurrentUrl, startNewTask]);
+  }, [asidePrefs.lassoEnabled, asidePrefs.peekEnabled, asidePrefs.shortcuts, activeProfileId, profiles, copyCurrentUrl, startNewTask, showToast]);
 
   const handleCheckEngine = async () => {
     try {
@@ -1556,6 +1574,17 @@ export function App() {
         onOpenExternal={(url) =>
           void tauriBridge.openUrlInBrowser(profiles[0]?.id ?? "default", url, false)
         }
+      />
+
+      {/* Real-time Floating Agent Live Preview with Colorful Animated Cursor */}
+      <AgentLivePreviewDock
+        runs={runs}
+        logs={logs}
+        onExpand={() => setActivityModalOpen(true)}
+        onFocusRun={() => {
+          setShowNewTab(false);
+          setActiveTab("console");
+        }}
       />
 
       {/* Expanded Agent Activity Modal */}

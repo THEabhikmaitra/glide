@@ -107,7 +107,7 @@ export const DEFAULT_ASIDE_PREFS: AsidePrefs = {
   lassoEnabled: true,
   lassoShortcut: "Ctrl+Shift+L",
   selectionBarEnabled: true,
-  selectionActions: ["Summarize", "Translate", "Ask Aside"],
+  selectionActions: ["Summarize", "Translate", "Ask Glide"],
   shortcuts: DEFAULT_SHORTCUTS,
 };
 
@@ -132,7 +132,7 @@ export function loadAsidePrefs(): AsidePrefs {
         : [],
       selectionActions:
         Array.isArray(parsed.selectionActions) && parsed.selectionActions.length > 0
-          ? parsed.selectionActions
+          ? parsed.selectionActions.map((a) => (a === "Ask Aside" ? "Ask Glide" : a))
           : DEFAULT_ASIDE_PREFS.selectionActions,
       shortcuts: {
         ...DEFAULT_SHORTCUTS,
@@ -150,6 +150,25 @@ export function saveAsidePrefs(prefs: AsidePrefs): void {
   } catch {
     // Ignore storage errors
   }
+}
+
+export function matchesShortcut(e: KeyboardEvent, combo?: string): boolean {
+  if (!combo) return false;
+  const parts = combo
+    .toLowerCase()
+    .split("+")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return false;
+  const wantMod = parts.includes("ctrl") || parts.includes("cmd") || parts.includes("meta");
+  const wantShift = parts.includes("shift");
+  const wantAlt = parts.includes("alt");
+  const keyPart = parts.find((p) => !["ctrl", "cmd", "meta", "shift", "alt"].includes(p));
+  if (!keyPart) return false;
+  if (wantMod !== (e.ctrlKey || e.metaKey)) return false;
+  if (wantShift !== e.shiftKey) return false;
+  if (wantAlt !== e.altKey) return false;
+  return e.key.toLowerCase() === keyPart;
 }
 
 export function loadTasks(): TaskItem[] {

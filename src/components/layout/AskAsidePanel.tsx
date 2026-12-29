@@ -192,7 +192,7 @@ export function AskAsidePanel({
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-zinc-100 truncate">
-              {activeTask ? activeTask.title : "Ask Aside"}
+              {activeTask ? activeTask.title : "Ask Glide"}
             </h3>
             <p className="text-[10px] text-zinc-500 truncate">
               {pageTitle ? pageTitle : "No page context"} · {pageUrl ? pageUrl : "Ask anything"}
@@ -203,7 +203,7 @@ export function AskAsidePanel({
           type="button"
           onClick={onClose}
           className="rounded-md p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer transition-colors"
-          aria-label="Close Ask Aside panel"
+          aria-label="Close Ask Glide panel"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
